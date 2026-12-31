@@ -80,17 +80,21 @@ object VendorConfig {
 
     /** The lens tables the original would use, in its order of preference; null if they are not at hand. */
     private fun tables(stored: VendorCalibration, files: Map<String, ByteArray>, lens: (String) -> ByteArray?): Map<CameraId, LensTable>? {
+        // An unreadable table must not stop the import, the points alone go a long way.
+        fun parse(bytes: ByteArray?) = try {
+            bytes?.let(LensTable::parse)
+        } catch (e: VendorConfigException) {
+            null
+        }
+        fun forEach(table: (CameraId) -> LensTable?) = CameraId.entries.mapNotNull { id -> table(id)?.let { id to it } }.toMap()
+            .takeIf { it.size == CameraId.entries.size }
         // Under other mat types the original ignores lens files in its folder; they may be leftovers.
         if (stored.patternType in LENS_FILE_TYPES) {
-            val own = CameraId.entries.mapNotNull { id -> files[lensFile(id)]?.let { id to LensTable.parse(it) } }.toMap()
-            if (own.size == CameraId.entries.size) return own
-            val named = CameraId.entries.mapNotNull { id -> stored.lensPath(id)?.let(lens)?.let { id to LensTable.parse(it) } }.toMap()
-            if (named.size == CameraId.entries.size) return named
+            val own = forEach { parse(files[lensFile(it)]) } ?: forEach { id -> parse(stored.lensPath(id)?.let(lens)) }
+            if (own != null) return own
         }
-        val shared = stored.sharedLensPath?.let(lens)
-            ?: lens(VendorLenses.table(stored.lensType, stored.sensorType))
-            ?: return null
-        return LensTable.parse(shared).let { t -> CameraId.entries.associateWith { t } }
+        val shared = parse(stored.sharedLensPath?.let(lens)) ?: parse(lens(VendorLenses.table(stored.lensType, stored.sensorType)))
+        return shared?.let { t -> forEach { t } }
     }
 
     /** Deviation beyond which something does not belong together. */

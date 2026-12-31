@@ -25,7 +25,7 @@ class SettingsActivity : ToolActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         actionBar?.setDisplayHomeAsUpEnabled(true)
-        exchange = ConfigExchange(this)
+        exchange = ConfigExchange(this) { fragmentManager.beginTransaction().replace(android.R.id.content, Page()).commit() }
         if (savedInstanceState == null) fragmentManager.beginTransaction().replace(android.R.id.content, Page()).commit()
     }
 

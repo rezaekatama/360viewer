@@ -219,8 +219,8 @@ class ConfigExchange(private val activity: Activity, private val onImported: () 
         background({
             val existing = VendorConfig.FILES.mapNotNull { f -> folder.read(f)?.let { f to it } }.toMap()
             val files = VendorConfig.write(data, existing, app.prefs::describe)
-            // What was there before the very first export stays available.
-            for ((name, content) in existing) if (name in files && folder.read(name + BACKUP) == null) folder.write(name + BACKUP, content)
+            // Keep what was there before the very first export; later ones would only back up our own files.
+            if (folder.read(VendorConfig.CALIBRATION + BACKUP) == null) for ((name, content) in existing) folder.write(name + BACKUP, content)
             for ((name, content) in files) folder.write(name, content)
         }) { message(activity.getString(R.string.export_done, folder.name)) }
     }

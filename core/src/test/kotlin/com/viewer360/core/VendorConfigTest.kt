@@ -212,6 +212,14 @@ class VendorConfigTest {
     }
 
     @Test
+    fun `an unreadable table does not stop the import`() {
+        val (rig, calib) = sharedLens()
+        val back = VendorConfig.read(mapOf(VendorConfig.CALIBRATION to calib)) { ByteArray(400) { 0x7f } }
+        assertFalse(back.lensKnown)
+        assertTrue(difference(rig, back.data.rig) < 0.08)
+    }
+
+    @Test
     fun `chooses lens tables like the original`() {
         assertEquals("param/1002A_225.brp", VendorLenses.table(0x12, 2))
         assertEquals("param/1002A_GC2053.brp", VendorLenses.table(0x12, 0x16))
