@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.util.Log
@@ -87,9 +88,64 @@ class PickedFolder(private val resolver: ContentResolver, private val tree: Uri)
 
 /** What the original app, if it is installed on this device, lets us see. That takes the "system" flavor. */
 object OriginalApp {
+    const val PACKAGE = VendorSettings.PACKAGE
+
+    enum class State { ABSENT, ON, OFF }
+
+    private fun info(context: Context) = try {
+        context.packageManager.getApplicationInfo(PACKAGE, 0)
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    }
+
+    fun state(context: Context) = when (info(context)?.enabled) {
+        null -> State.ABSENT
+        true -> State.ON
+        false -> State.OFF
+    }
+
+    /** Android lets apps with the same user id turn each other on and off. */
+    fun canSwitch(context: Context) = info(context)?.uid == Process.myUid()
+
+    /**
+     * Turned off, it neither opens on vehicle signals nor uses the camera, but its files stay for the import.
+     * "Disabled by the user" is the state that the system settings offer to undo.
+     */
+    fun switch(context: Context, on: Boolean) {
+        val state = if (on) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
+        context.packageManager.setApplicationEnabledSetting(PACKAGE, state, 0)
+        context.app.signals.reopenInputLines()
+    }
+
+    /** Asks first, then turns the original app off. */
+    fun offerReplacing(activity: Activity, done: () -> Unit = {}) {
+        val text = activity.getString(R.string.replace_text) +
+            if (activity.app.signals.readsInputLines) "" else "\n\n" + activity.getString(R.string.replace_no_lines)
+        AlertDialog.Builder(activity).setTitle(R.string.replace_title).setMessage(text)
+            .setPositiveButton(R.string.replace_yes) { _, _ ->
+                switch(activity, on = false)
+                done()
+                val signals = activity.app.signals
+                AlertDialog.Builder(activity)
+                    .setMessage(if (signals.readsInputLines) R.string.replace_done else R.string.replace_done_no_lines)
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+            .setNegativeButton(R.string.replace_no, null).show()
+    }
+
+    /** Says everything beforehand: Android may end this process along with the change, see [InputLines]. */
+    fun offerRestoring(activity: Activity, done: () -> Unit) {
+        AlertDialog.Builder(activity).setTitle(R.string.restore_title).setMessage(R.string.restore_text)
+            .setPositiveButton(R.string.restore_yes) { _, _ ->
+                switch(activity, on = true)
+                done()
+            }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
     /** Null if the settings are out of reach. */
     fun settings(context: Context): VendorSettings? = try {
-        val other = context.createPackageContext(VendorSettings.PACKAGE, 0)
+        val other = context.createPackageContext(PACKAGE, 0)
         // Without access the preferences would just look empty.
         if (!File(other.dataDir, "shared_prefs/${VendorSettings.PREFERENCES}.xml").canRead()) null
         else VendorSettings.of(other.getSharedPreferences(VendorSettings.PREFERENCES, Context.MODE_PRIVATE).all)

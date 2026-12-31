@@ -46,6 +46,9 @@ class VehicleSignals(private val context: Context, private val prefs: Prefs) {
     val shareDataStatus get() = shareData.status
     val gpioStatus get() = gpio.status
 
+    /** Whether turn signals can be read without the original app. */
+    val readsInputLines get() = gpio.working
+
     fun acquire() {
         if (users++ > 0) return
         broadcasts.start()
@@ -58,6 +61,13 @@ class VehicleSignals(private val context: Context, private val prefs: Prefs) {
         broadcasts.stop()
         shareData.stop()
         gpio.stop()
+    }
+
+    /** The way to the input lines depends on the settings and on whether the original app is turned off. */
+    fun reopenInputLines() {
+        if (users == 0) return
+        gpio.stop()
+        gpio.start()
     }
 
     fun update(change: (VehicleState) -> VehicleState) {
@@ -190,6 +200,8 @@ class VehicleSignals(private val context: Context, private val prefs: Prefs) {
     private inner class Gpio {
         private var thread: HandlerThread? = null
         private var worker: Handler? = null
+        @Volatile
+        private var lines: InputLines? = null
         private var readReverse = false
         private var reversing: Boolean? = null
         private val left = Lamp(BodaGpio.TURN_LEFT)
@@ -198,6 +210,7 @@ class VehicleSignals(private val context: Context, private val prefs: Prefs) {
         @Volatile
         var status = "–"
             private set
+        val working get() = lines != null
 
         /** The line follows the blinking bulb; bridge the dark half of each blink. */
         private inner class Lamp(private val index: Int) {
@@ -208,8 +221,8 @@ class VehicleSignals(private val context: Context, private val prefs: Prefs) {
             var on = false
                 private set
 
-            fun poll(now: Long) {
-                val active = BodaGpio.getInput(index) == 0
+            fun poll(lines: InputLines, now: Long) {
+                val active = lines.input(index) == 0
                 if (!active) seenOff = true
                 if (active && seenOff) lastOn = now
                 on = lastOn != 0L && now - lastOn < BLINK_BRIDGE_MS
@@ -222,9 +235,8 @@ class VehicleSignals(private val context: Context, private val prefs: Prefs) {
                 status = "off"
                 return
             }
-            try {
-                BodaGpio.getInput(BodaGpio.TURN_LEFT)
-            } catch (e: LinkageError) {
+            lines = InputLines.open(context)
+            if (lines == null) {
                 status = "not available on this device"
                 return
             }
@@ -240,18 +252,20 @@ class VehicleSignals(private val context: Context, private val prefs: Prefs) {
             thread?.quitSafely()
             thread = null
             worker = null
+            lines = null
         }
 
         private fun poll() {
+            val lines = lines ?: return
             val now = System.nanoTime() / 1_000_000
             val before = left.on to right.on
-            left.poll(now)
-            right.poll(now)
+            left.poll(lines, now)
+            right.poll(lines, now)
             val l = left.on
             val r = right.on
             if (before != (l to r)) postUpdate { it.copy(leftIndicator = l, rightIndicator = r, hazard = l && r) }
             if (readReverse) {
-                val active = BodaGpio.getReverse() == 0
+                val active = lines.reverse() == 0
                 if (active != (reversing ?: false)) postUpdate { it.copy(reversing = active) }
                 reversing = active
             }

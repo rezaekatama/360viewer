@@ -5,7 +5,7 @@ Aplikasi kamera 360° untuk head unit Android mobil berbasis AC8257 (firmware HZ
 dipelajari lalu diimplementasikan sendiri. Tidak ada kode, gambar, pustaka, tabel lensa, atau lisensi dari
 aplikasi asli di repositori ini.
 
-> **Belum pernah dicoba di mobil sungguhan.** Yang sudah diuji ada di bagian [Status](#status).
+> **Baru sebagian dicoba di mobil sungguhan.** Rinciannya ada di bagian [Status](#status).
 > Gambar di layar hanya alat bantu; tetap lihat spion dan sekitar mobil.
 
 | Sebelum kalibrasi | Sesudah kalibrasi tanpa kain |
@@ -41,12 +41,15 @@ adb install build/360viewer-system.apk
 
 Kalau muncul `INSTALL_FAILED_SHARED_USER_INCOMPATIBLE`, firmware Anda memakai kunci lain; pakai `standalone`.
 
-Kamera hanya bisa dipakai satu aplikasi. Nonaktifkan aplikasi asli selama memakai yang ini:
+### Menggantikan aplikasi asli
 
-```sh
-adb shell pm disable-user --user 0 com.ivicar.avm     # nonaktifkan
-adb shell pm enable com.ivicar.avm                    # kembalikan
-```
+Selama aplikasi asli aktif, dia ikut terbuka saat mundur dan sein, dan kedua aplikasi berebut kamera. Nyalakan
+*Setelan → Gantikan aplikasi 360 asli* (versi `system`; juga ditawarkan saat aplikasi dibuka). Aplikasi asli hanya
+dinonaktifkan, tidak dihapus, dan config-nya tetap bisa diimpor. Langsung coba sambil parkir: injak rem, masukkan gigi
+mundur, lalu nyalakan sein.
+
+**Matikan sakelar ini sebelum menghapus aplikasi ini.** Kalau terlanjur, aktifkan aplikasi asli lewat pengaturan
+aplikasi Android atau `adb shell pm enable com.ivicar.avm`.
 
 Langkah pertama setelah terpasang:
 
@@ -149,11 +152,16 @@ Sudah diuji di emulator Android 9 (tanpa kamera dan sinyal mobil): kedua versi A
 tampil, dan versi `system` mengimpor kalibrasi, tabel lensa, serta pengaturan dari tiruan pemasangan aplikasi asli. Ekspor, impor balik, dan kalibrasi tanpa kain
 dengan perjalanan buatan juga berhasil di sana.
 
-Belum diuji karena butuh head unit aslinya:
+Menggantikan aplikasi asli juga diuji di sana dengan pustaka GPIO tiruan: mundur dan sein membuka dan menutup tampilan,
+juga sesudah sistem dimulai ulang.
 
-- kamera `12` dengan gambar gabungan 2560×1440, dan urutan keempat gambarnya;
-- sinyal mobil dari CAN/GPIO, termasuk arah garis setir (bisa dibalik di pengaturan);
-- kecepatan di prosesor AC8257;
-- config dan tabel lensa dari mobil sungguhan. Format dibaca dari kodenya, karena APK tidak menyertakan contoh.
+Sudah terbukti di mobil sungguhan (laporan pengguna, versi `system`): terpasang, gambar kamera muncul, dan config
+aplikasi asli bisa diimpor.
+
+Belum terbukti di mobil:
+
+- terbuka sendiri saat mundur dan sein setelah menggantikan aplikasi asli, dan arah garis setir (bisa dibalik di setelan);
+- kecepatan hitungan kalibrasi di prosesor AC8257;
+- kalibrasi tanpa kain di aspal sungguhan.
 
 Rincian hasil bongkaran ada di [docs/REVERSE_ENGINEERING.md](docs/REVERSE_ENGINEERING.md).

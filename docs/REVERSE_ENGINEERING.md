@@ -44,6 +44,14 @@ berlawanan dengan siaran), `canbus.SpeedInfo`.
 `/bhd/appconfig/CameraService/CameraAc8257.json` berisi `backcamera_type: 1`. Masukan 3 dan 4 adalah sein kiri dan
 kanan, aktif rendah.
 
+Pustaka ini bagian dari firmware, tidak ada di APK. Aplikasi asli membacanya sendiri lalu menyiarkan hasilnya, jadi siaran
+itu hilang kalau aplikasi asli dinonaktifkan. Android 7+ menolak pustaka firmware untuk aplikasi di `/data/app`, kecuali
+terdaftar di `public.libraries.txt`. Kalau ditolak, aplikasi ini memuatnya lewat *class loader* aplikasi asli (UID sama,
+bawaan firmware), dan hanya selagi aplikasi asli nonaktif; lihat `InputLines.kt`.
+
+Menonaktifkan hanya `MainActivity`-nya tidak bisa: `BhdEvent` tidak menangkap exception, sehingga layanannya jatuh setiap
+kali mencoba membuka layar.
+
 ## Berkas config
 
 Semua di `/bhd1/3603D/`. Fungsi cadangan USB menyalin berkas yang sama apa adanya.

@@ -66,6 +66,18 @@
     <string name="pref_transparent">Mobil transparan</string>
 
     <string name="cat_trigger">Buka otomatis</string>
+    <string name="pref_replace">Gantikan aplikasi 360 asli</string>
+    <string name="pref_replace_sum">Aplikasi asli dinonaktifkan, jadi hanya aplikasi ini yang terbuka saat mundur atau sein. Matikan sakelar ini sebelum menghapus aplikasi ini.</string>
+    <string name="replace_title">Gantikan aplikasi 360 asli?</string>
+    <string name="replace_text">Aplikasi asli masih aktif, jadi dia yang terbuka saat mundur dan sein, dan kedua aplikasi berebut kamera.\n\nKalau dilanjutkan, aplikasi asli dinonaktifkan. Dia tidak dihapus, config-nya tetap ada, dan bisa diaktifkan lagi di Setelan.</string>
+    <string name="replace_no_lines">Perhatian: saat ini aplikasi ini belum bisa membaca kabel mundur dan sein sendiri. Itu dicoba lagi lewat jalur lain setelah aplikasi asli nonaktif. Pastikan hasilnya sebelum dipakai di jalan.</string>
+    <string name="replace_yes">Gantikan</string>
+    <string name="replace_no">Nanti</string>
+    <string name="replace_done">Aplikasi asli sudah nonaktif.\n\nCoba sekarang sambil parkir: injak rem, masukkan gigi mundur, lalu nyalakan sein. Kalau tampilan tidak terbuka sendiri, aktifkan lagi aplikasi asli di Setelan.</string>
+    <string name="replace_done_no_lines">Aplikasi asli sudah nonaktif, tapi kabel sein dan mundur tidak bisa dibaca di head unit ini. Tampilan mungkin tidak terbuka sendiri.\n\nCoba sekarang sambil parkir. Kalau memang tidak terbuka, aktifkan lagi aplikasi asli di Setelan.</string>
+    <string name="restore_title">Aktifkan lagi aplikasi 360 asli?</string>
+    <string name="restore_text">Aplikasi asli kembali terbuka saat mundur dan sein. Sesudahnya, buka aplikasi asli sekali atau nyalakan ulang head unit.\n\nAplikasi ini mungkin tertutup sebentar.</string>
+    <string name="restore_yes">Aktifkan</string>
     <string name="pref_service">Pantau sinyal kendaraan di latar belakang</string>
     <string name="pref_overlay">Izin tampil di atas aplikasi lain</string>
     <string name="pref_overlay_missing">Belum diberikan – diperlukan agar terbuka saat mundur. Ketuk untuk memberi izin.</string>

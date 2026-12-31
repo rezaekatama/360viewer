@@ -79,6 +79,11 @@ class Prefs(context: Context) {
         get() = raw.getBoolean(IMPORT_OFFERED, false)
         set(value) = raw.edit().putBoolean(IMPORT_OFFERED, value).apply()
 
+    /** Whether the user has been asked about turning the original app off. */
+    var replacingOffered: Boolean
+        get() = raw.getBoolean(REPLACING_OFFERED, false)
+        set(value) = raw.edit().putBoolean(REPLACING_OFFERED, value).apply()
+
     /** Takes over the settings the original app has in common with this one. */
     fun adopt(view: VendorView) = raw.edit()
         .putString(WHEEL_ANGLE, view.maxWheelAngle.coerceIn(11, 35).toString())
@@ -139,6 +144,7 @@ class Prefs(context: Context) {
         const val TURN_HOLD = "turn_hold"
         private const val CALIBRATION = "calibration"
         private const val IMPORT_OFFERED = "import_offered"
+        private const val REPLACING_OFFERED = "replacing_offered"
         private const val DRAFT = "calibration_draft"
 
         fun quadrantKey(id: CameraId) = "quadrant_${id.name}"

@@ -41,6 +41,7 @@ class SettingsActivity : ToolActivity() {
 
     class Page : PreferenceFragment(), SharedPreferences.OnSharedPreferenceChangeListener {
         private lateinit var overlay: Preference
+        private var original: SwitchPreference? = null
         private val exchange get() = (activity as SettingsActivity).exchange
 
         override fun onCreate(savedInstanceState: Bundle?) {
@@ -54,6 +55,17 @@ class SettingsActivity : ToolActivity() {
                 link(R.string.calibration, R.string.calibration_sum) { startActivity(Intent(activity, CalibrationActivity::class.java)) }
                 link(R.string.import_title, R.string.import_sum) { exchange.start(export = false) }
                 link(R.string.export_title, R.string.export_sum) { exchange.start(export = true) }
+                if (OriginalApp.canSwitch(activity)) {
+                    original = add(SwitchPreference(activity), null, R.string.pref_replace) {
+                        it.isPersistent = false
+                        it.setSummary(R.string.pref_replace_sum)
+                        it.setOnPreferenceChangeListener { _, replace ->
+                            if (replace as Boolean) OriginalApp.offerReplacing(activity, ::showOriginal)
+                            else OriginalApp.offerRestoring(activity, ::showOriginal)
+                            false // showOriginal() sets it to what is really the case
+                        }
+                    }
+                }
                 link(R.string.diagnostics) { startActivity(Intent(activity, DiagnosticsActivity::class.java)) }
             }
             category(screen, R.string.cat_display) {
@@ -166,8 +178,13 @@ class SettingsActivity : ToolActivity() {
             }
         }
 
+        private fun showOriginal() {
+            original?.isChecked = OriginalApp.state(activity) == OriginalApp.State.OFF
+        }
+
         override fun onResume() {
             super.onResume()
+            showOriginal()
             overlay.setSummary(if (Settings.canDrawOverlays(activity)) R.string.pref_overlay_ok else R.string.pref_overlay_missing)
             preferenceManager.sharedPreferences.registerOnSharedPreferenceChangeListener(this)
         }
@@ -182,6 +199,7 @@ class SettingsActivity : ToolActivity() {
             val app = activity.app
             when {
                 key == Prefs.SERVICE -> AvmService.sync(activity)
+                key == Prefs.GPIO -> app.signals.reopenInputLines()
                 key != null && key.startsWith("quadrant_") && !app.prefs.gridChoice.valid -> toast(getString(R.string.quadrant_invalid))
             }
             app.display.policy.settings = app.prefs.triggers()

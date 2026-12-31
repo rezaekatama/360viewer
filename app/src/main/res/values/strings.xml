@@ -66,6 +66,18 @@
     <string name="pref_transparent">Transparent car</string>
 
     <string name="cat_trigger">Open automatically</string>
+    <string name="pref_replace">Replace the original 360 app</string>
+    <string name="pref_replace_sum">The original app is disabled, so only this one opens on reverse gear and turn signals. Turn this off before uninstalling this app.</string>
+    <string name="replace_title">Replace the original 360 app?</string>
+    <string name="replace_text">The original app is still active, so it opens on reverse gear and turn signals, and both apps compete for the camera.\n\nIf you continue, the original app is disabled. It is not removed, it keeps its config, and you can enable it again in the settings.</string>
+    <string name="replace_no_lines">Note: at the moment this app cannot read the reverse and turn signal wires by itself. It tries another way once the original app is disabled. Check the result before relying on it.</string>
+    <string name="replace_yes">Replace</string>
+    <string name="replace_no">Not now</string>
+    <string name="replace_done">The original app is disabled.\n\nTry it now while parked: foot on the brake, select reverse, then use the turn signals. If the view does not open by itself, enable the original app again in the settings.</string>
+    <string name="replace_done_no_lines">The original app is disabled, but the turn signal and reverse wires cannot be read on this head unit. The view may not open by itself.\n\nTry it now while parked. If it does not open, enable the original app again in the settings.</string>
+    <string name="restore_title">Enable the original 360 app again?</string>
+    <string name="restore_text">The original app opens on reverse gear and turn signals again. Open it once or restart the head unit afterwards.\n\nThis app may close for a moment.</string>
+    <string name="restore_yes">Enable</string>
     <string name="pref_service">Watch vehicle signals in the background</string>
     <string name="pref_overlay">Permission to appear on top</string>
     <string name="pref_overlay_missing">Not granted – needed to open on reverse gear. Tap to grant.</string>

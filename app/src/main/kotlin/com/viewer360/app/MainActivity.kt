@@ -199,7 +199,7 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         calibration = app.prefs.calibration
         chooseSource()
-        offerImport()
+        if (!offerImport()) offerReplacing()
         surround.onResume()
         refresh()
         handler.post(blink)
@@ -233,14 +233,24 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     }
 
     /** On the first start in a car that the original app is already calibrated for. */
-    private fun offerImport() {
-        if (calibration.calibrated || app.prefs.importOffered || !OriginalApp.hasCalibration) return
+    private fun offerImport(): Boolean {
+        if (calibration.calibrated || app.prefs.importOffered || !OriginalApp.hasCalibration) return false
         app.prefs.importOffered = true
         ConfigExchange(this) {
             calibration = app.prefs.calibration
             chooseSource()
             refresh()
         }.importInstalled()
+        return true
+    }
+
+    /** While both apps are active, both react to reverse gear and compete for the camera. */
+    private fun offerReplacing() {
+        // Not over the picture when it is needed, that is, when a vehicle signal opened it.
+        if (app.prefs.replacingOffered || app.display.policy.openedByTrigger || app.signals.state.reversing) return
+        if (!OriginalApp.canSwitch(this) || OriginalApp.state(this) != OriginalApp.State.ON) return
+        app.prefs.replacingOffered = true
+        OriginalApp.offerReplacing(this)
     }
 
     private fun showBanner(text: String) {

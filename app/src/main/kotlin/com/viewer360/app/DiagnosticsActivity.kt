@@ -86,6 +86,7 @@ class DiagnosticsActivity : Activity() {
             val now = buildString {
                 appendLine("share_CANBUS      ${s.shareDataStatus}")
                 appendLine("libBodaGpio       ${s.gpioStatus}")
+                appendLine("original app      ${OriginalApp.state(this@DiagnosticsActivity).name.lowercase()}")
                 appendLine("last broadcast    ${s.lastBroadcast ?: "–"}")
                 appendLine("overlay allowed   ${Settings.canDrawOverlays(this@DiagnosticsActivity)}")
                 appendLine()
