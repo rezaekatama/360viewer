@@ -11,7 +11,8 @@ for (const s of data.scenes) {
   pictures[s.picture] ??= 'data:image/png;base64,' + fs.readFileSync(path.join(dir, s.picture + '.png')).toString('base64');
 }
 
-async function draw({ scene, shaders, picture }) {
+async function draw({ scene, picture }) {
+  const { meshes, shaders } = window.data;
   const canvas = document.createElement('canvas');
   canvas.width = scene.width; canvas.height = scene.height;
   document.body.style.margin = '0';
@@ -31,6 +32,8 @@ async function draw({ scene, shaders, picture }) {
   };
   const textured = program(shaders[0], shaders[1]);
   const colored = program(shaders[2], shaders[3]);
+  if (!window.told) console.log('samples', window.told = gl.getParameter(gl.SAMPLES));
+  const lit = program(shaders[4], shaders[5]);
   const img = new Image(); img.src = picture; await img.decode();
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   // The shader expects SurfaceTexture orientation: t = 1 at the top of the picture.
@@ -45,19 +48,21 @@ async function draw({ scene, shaders, picture }) {
     gl.depthMask(true);
     gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     for (const d of draws) {
-      const tex = d.format === 'TEXTURED';
-      const p = tex ? textured : colored;
+      const mesh = meshes[d.mesh];
+      const p = { TEXTURED: textured, COLORED: colored, LIT: lit }[mesh.format];
+      const tex = p === textured;
       gl.useProgram(p);
       gl.uniformMatrix4fv(gl.getUniformLocation(p, 'uTransform'), false, d.m);
       if (tex) {
         gl.uniform4fv(gl.getUniformLocation(p, 'uQuadrant'), d.quadrant);
         gl.uniformMatrix4fv(gl.getUniformLocation(p, 'uTexMatrix'), false, identity);
       }
+      if (d.eye) gl.uniform4fv(gl.getUniformLocation(p, 'uEye'), d.eye);
       gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(d.v), gl.STATIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.v, gl.STATIC_DRAW);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(d.i), gl.STATIC_DRAW);
-      const layout = tex ? [['aPosition', 3], ['aUv', 2], ['aWeight', 1]] : [['aPosition', 3], ['aColor', 4]];
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.i, gl.STATIC_DRAW);
+      const layout = tex ? [['aPosition', 3], ['aUv', 2], ['aWeight', 1]] : d.eye ? [['aPosition', 3], ['aNormal', 3], ['aColor', 4], ['aSurface', 3]] : [['aPosition', 3], ['aColor', 4]];
       const stride = layout.reduce((a, [, n]) => a + n * 4, 0);
       let offset = 0;
       for (let i = 0; i < 4; i++) gl.disableVertexAttribArray(i);
@@ -74,7 +79,7 @@ async function draw({ scene, shaders, picture }) {
         gl.enable(gl.BLEND);
         if (d.blend === 'ADD') gl.blendFunc(gl.ONE, gl.ONE); else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       }
-      gl.drawElements(gl.TRIANGLES, d.i.length, gl.UNSIGNED_SHORT, 0);
+      gl.drawElements(gl.TRIANGLES, mesh.i.length, gl.UNSIGNED_SHORT, 0);
     }
   }
   const err = gl.getError();
@@ -83,11 +88,16 @@ async function draw({ scene, shaders, picture }) {
 
 (async () => {
   const browser = await chromium.launch();
+  const page = await browser.newPage();
+  page.on('console', (m) => console.log(m.text()));
+  await page.evaluate(({ meshes, shaders }) => {
+    const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer;
+    window.data = { shaders, meshes: meshes.map((m) => ({ format: m.format, v: new Float32Array(bytes(m.v)), i: new Uint16Array(bytes(m.i)) })) };
+  }, data);
   for (const scene of data.scenes) {
-    const page = await browser.newPage({ viewport: { width: scene.width, height: scene.height } });
-    await page.evaluate(draw, { scene, shaders: data.shaders, picture: pictures[scene.picture] });
+    await page.setViewportSize({ width: scene.width, height: scene.height });
+    await page.evaluate(draw, { scene, picture: pictures[scene.picture] });
     await page.screenshot({ path: path.join(dir, scene.name + '.png') });
-    await page.close();
     console.log(scene.name);
   }
   await browser.close();

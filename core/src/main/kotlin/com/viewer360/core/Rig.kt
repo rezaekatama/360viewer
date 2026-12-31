@@ -27,6 +27,14 @@ data class CarDimensions(
     val halfWidth get() = width / 2
     val rearAxleY get() = -halfLength + rearOverhang
     val frontAxleY get() = rearAxleY + wheelbase
+
+    companion object {
+        /** Daihatsu Ayla 1.2 R, 2017: what the app starts from until other measurements are entered or imported. */
+        val AYLA = CarDimensions(
+            length = 3.66, width = 1.60, height = 1.52, wheelbase = 2.45, rearOverhang = 0.46, mirrorFromFront = 1.27,
+            frontCameraHeight = 0.60, rearCameraHeight = 0.95, sideCameraHeight = 0.95,
+        )
+    }
 }
 
 /**

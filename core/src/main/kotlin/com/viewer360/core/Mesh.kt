@@ -6,6 +6,9 @@ enum class VertexFormat(val floats: Int) {
 
     /** position xyz, colour rgba */
     COLORED(7),
+
+    /** position xyz, normal xyz, colour rgba, share of light mirrored, own light, openness to the surroundings */
+    LIT(13),
 }
 
 /** Immutable vertex data. Renderers may cache GPU buffers per instance. */

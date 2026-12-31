@@ -1,7 +1,9 @@
 package com.viewer360.core
 
+import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.tan
 
 enum class MainView {
     FRONT, REAR, LEFT, RIGHT,
@@ -50,6 +52,8 @@ class Draw(
     val depth: Boolean = false,
     val cull: Boolean = false,
     val camera: CameraId? = null,
+    /** For lit meshes: position of the eye, or with a last component of 0 the direction towards it. */
+    val eye: FloatArray? = null,
 )
 
 class PaneScene(val pane: Pane, val draws: List<Draw>)
@@ -130,18 +134,39 @@ class SceneBuilder(rig: CameraRig) {
     /** Half-degree steps keep the overlay cache effective while the wheel is moving. */
     private fun quantize(angle: Double) = Math.round(angle * 2) / 2.0
 
-    private fun carDraws(transform: FloatArray, look: CarAppearance) =
-        CarMesh.parts(rig.car, look, ::cached).map { Draw(it, transform, if (look.opacity < 1f) Blend.ALPHA else Blend.NONE, depth = true) }
+    private fun carDraws(transform: FloatArray, look: CarAppearance, eye: FloatArray) = CarMesh.parts(rig.car, look, ::cached).map {
+        Draw(it, transform, if (look.opacity < 1f) Blend.ALPHA else Blend.NONE, depth = true, eye = eye.takeIf { _ -> it.format == VertexFormat.LIT })
+    }
 
     private fun shadow(transform: FloatArray) = Draw(
         cached("shadow") {
+            // Solid where no camera sees the road, then fading out like the shade under a car on a cloudy day.
             val b = ColorMeshBuilder()
-            val w = rig.car.halfWidth - 0.05
-            val l = rig.car.halfLength - 0.05
-            b.quad(V3(-w, -l, 0.005), V3(w, -l, 0.005), V3(w, l, 0.005), V3(-w, l, 0.005), Rgba(0.05f, 0.05f, 0.06f))
+            val rings = listOf(-0.06 to 1.0, 0.03 to 0.80, 0.10 to 0.52, 0.18 to 0.27, 0.28 to 0.10, 0.42 to 0.0)
+            val steps = 12
+            val ids = rings.map { (out, dark) ->
+                val r = 0.30 + out
+                List(4 * (steps + 1)) { i ->
+                    val corner = i / (steps + 1)
+                    val a = Math.PI / 2 * (corner + (i % (steps + 1)).toDouble() / steps)
+                    val x = (rig.car.halfWidth - 0.30) * (if (corner == 0 || corner == 3) 1 else -1)
+                    val y = (rig.car.halfLength - 0.30) * (if (corner < 2) 1 else -1)
+                    b.vertex(V3(x + r * cos(a), y + r * sin(a), 0.005), Rgba(0.03f, 0.03f, 0.035f, dark.toFloat()))
+                }
+            }
+            val n = ids[0].size
+            val middle = b.vertex(V3(0.0, 0.0, 0.005), Rgba(0.03f, 0.03f, 0.035f))
+            for (i in 0 until n) {
+                val j = (i + 1) % n
+                b.face(middle, ids[0][i], ids[0][j])
+                for (k in 0 until rings.size - 1) {
+                    b.face(ids[k][i], ids[k + 1][i], ids[k + 1][j])
+                    b.face(ids[k][i], ids[k + 1][j], ids[k][j])
+                }
+            }
             b.build()
         },
-        transform, Blend.NONE,
+        transform, Blend.ALPHA,
     )
 
     private fun groundOverlays(view: MainView, car: VehicleState, o: SceneOptions): List<Mesh> {
@@ -166,19 +191,23 @@ class SceneBuilder(rig: CameraRig) {
             Mat4.ortho(halfH * pane.aspect, halfH, 1.0, 40.0),
             Mat4.lookAt(V3(0.0, 0.0, 20.0), V3(0.0, 0.0, 0.0), V3(0.0, 1.0, 0.0)),
         )
-        return surround(m) + shadow(m) + groundOverlays(view, car, o).map { Draw(it, m, Blend.ALPHA) } + carDraws(m, appearance(car, o, blinkOn))
+        return surround(m) + shadow(m) + groundOverlays(view, car, o).map { Draw(it, m, Blend.ALPHA) } + carDraws(m, appearance(car, o, blinkOn), floatArrayOf(0f, 0f, 1f, 0f))
     }
 
     private fun orbitDraws(pane: Pane, orbit: Orbit, car: VehicleState, o: SceneOptions, blinkOn: Boolean): List<Draw> {
         val az = Math.toRadians(orbit.azimuthDeg)
         val el = Math.toRadians(orbit.elevationDeg)
         val target = V3(0.0, 0.0, 0.4)
-        val eye = target + V3(sin(az) * cos(el), cos(az) * cos(el), sin(el)) * orbit.distance
+        // From further away with a longer lens, as a short one stretches whatever end of the car is nearer. Never from
+        // behind the wall of the bowl.
+        val distance = maxOf(orbit.distance, minOf(orbit.distance * 1.4, 12.8))
+        val lens = distance / orbit.distance
+        val eye = target + V3(sin(az) * cos(el), cos(az) * cos(el), sin(el)) * distance
         val m = Mat4.multiply(
-            Mat4.perspective(if (pane.aspect > 1) 52.0 else 70.0, pane.aspect, 0.5, orbit.distance + SurroundModel.radius(rig.car) + 5),
+            Mat4.perspective(2 * Math.toDegrees(atan(tan(Math.toRadians(if (pane.aspect > 1) 26.0 else 35.0)) / lens)), pane.aspect, 1.5, distance + SurroundModel.radius(rig.car) + 5),
             Mat4.lookAt(eye, target, V3(0.0, 0.0, 1.0)),
         )
-        return surround(m) + shadow(m) + groundOverlays(MainView.THREE_D, car, o).map { Draw(it, m, Blend.ALPHA) } + carDraws(m, appearance(car, o, blinkOn))
+        return surround(m) + shadow(m) + groundOverlays(MainView.THREE_D, car, o).map { Draw(it, m, Blend.ALPHA) } + carDraws(m, appearance(car, o, blinkOn), floatArrayOf(eye.x.toFloat(), eye.y.toFloat(), eye.z.toFloat(), 1f))
     }
 
     private fun flatDraws(pane: Pane, spec: ViewSpec, view: MainView, car: VehicleState, o: SceneOptions): List<Draw> {
@@ -255,6 +284,74 @@ void main() {
 precision mediump float;
 varying vec4 vColor;
 void main() { gl_FragColor = vColor; }
+"""
+
+    const val LIT_VERTEX = """
+attribute vec3 aPosition;
+attribute vec3 aNormal;
+attribute vec4 aColor;
+attribute vec3 aSurface;
+uniform mat4 uTransform;
+uniform vec4 uEye;
+varying vec3 vNormal;
+varying vec3 vView;
+varying vec4 vColor;
+varying vec3 vSurface;
+void main() {
+    gl_Position = uTransform * vec4(aPosition, 1.0);
+    vNormal = aNormal;
+    vView = uEye.xyz - aPosition * uEye.w;
+    vColor = aColor;
+    vSurface = aSurface;
+}
+"""
+
+    /**
+     * Car paint, glass and chrome: a base colour under a clear coat that mirrors an imagined parking lot, dark below,
+     * bright at the horizon, with two long rows of lights overhead.
+     */
+    const val LIT_FRAGMENT = """
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
+precision mediump float;
+#endif
+varying vec3 vNormal;
+varying vec3 vView;
+varying vec4 vColor;
+varying vec3 vSurface;
+const vec3 SUN = vec3(0.32, 0.36, 0.876);
+
+vec3 surroundings(vec3 r) {
+    float up = r.z;
+    vec3 sky = mix(vec3(0.93, 0.95, 0.98), vec3(0.36, 0.47, 0.62), smoothstep(0.0, 0.75, up));
+    vec3 road = mix(vec3(0.20, 0.195, 0.19), vec3(0.09), smoothstep(0.0, -0.7, up));
+    vec3 c = mix(road, sky, smoothstep(-0.05, 0.06, up));
+    vec2 p = r.xy / max(up, 0.05);
+    float rows = smoothstep(0.15, 0.55, abs(p.x)) * (1.0 - smoothstep(0.65, 1.20, abs(p.x)));
+    rows *= 1.0 - smoothstep(1.2, 3.2, abs(p.y));
+    return c + vec3(2.1, 2.06, 2.0) * rows * smoothstep(0.1, 0.35, up);
+}
+
+void main() {
+    vec3 n = normalize(vNormal);
+    vec3 v = normalize(vView);
+    float facing = max(dot(n, v), 0.0);
+    float open = vSurface.z;
+    // Sky light from above, a little from the road, and the sun.
+    float light = (0.52 + 0.22 * n.z + 0.06 * n.z * n.z) * open + 0.36 * max(dot(n, SUN), 0.0) * smoothstep(0.35, 0.85, open) + 0.10;
+    vec3 c = vColor.rgb * light;
+    // Metal flakes: brighter where they face the viewer or mirror the sun, darker towards the edges.
+    float flakes = pow(max(dot(n, normalize(v + SUN)), 0.0), 9.0);
+    c *= 0.84 + 0.18 * facing + 0.20 * flakes * smoothstep(0.02, 0.05, vSurface.x);
+    // Triangles just behind the outline must not flash up.
+    float edge = pow(1.0 - facing, 5.0) * smoothstep(-0.04, 0.12, dot(n, v));
+    float mirror = vSurface.x + (1.0 - vSurface.x) * edge * min(1.0, vSurface.x * 14.0);
+    vec3 r = reflect(-v, n);
+    c = c * (1.0 - mirror) + surroundings(r) * mirror * mix(0.25, 1.0, open);
+    c += vec3(1.0, 0.97, 0.9) * pow(max(dot(r, SUN), 0.0), 180.0) * min(1.0, vSurface.x * 9.0) * open;
+    gl_FragColor = vec4(mix(c, vColor.rgb, vSurface.y), vColor.a);
+}
 """
 
     /** For camera frames arriving through a SurfaceTexture. */

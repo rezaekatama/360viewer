@@ -20,3 +20,10 @@ dependencies {
 application {
     mainClass.set("com.viewer360.preview.ExportKt")
 }
+
+/** Computes the stored car model again after a change to Ayla.kt. The result is checked in. */
+tasks.register<JavaExec>("ayla") {
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.viewer360.preview.AylaKt")
+    args(rootDir.resolve("core/src/main/resources/com/viewer360/core/ayla.bin"))
+}

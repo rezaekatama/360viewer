@@ -16,8 +16,10 @@ Gambar di atas berasal dari adegan buatan komputer dengan kamera yang sengaja di
 
 ![model Ayla](docs/images/ayla.jpg)
 
-Model Ayla dibuat sendiri dengan mengukur foto, tanpa logo atau model 3D milik pihak lain. Ukurannya mengikuti
-ukuran mobil di kalibrasi. Ayla 1.2 R aslinya 3,66 × 1,60 × 1,52 m dengan jarak sumbu roda 2,45 m.
+Model Ayla digambar sendiri dari ukuran yang diambil di foto, bukan model 3D milik pihak lain; emblemnya digambar ulang
+supaya mirip (merek milik pemiliknya). `./gradlew :preview:ayla` menghitung ulang modelnya. Modelnya direntangkan
+mengikuti **Ukuran** di kalibrasi; bawaannya ukuran Ayla 1.2 R: 3,66 × 1,60 × 1,52 m, jarak sumbu roda 2,45 m. Ukuran yang
+salah membuat mobil tampak memanjang.
 
 ## Fitur
 

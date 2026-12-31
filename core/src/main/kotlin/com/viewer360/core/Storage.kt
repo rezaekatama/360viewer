@@ -22,7 +22,7 @@ data class GridLayout(
 
 /** Everything the calibration screens produce. */
 data class CalibrationData(
-    val car: CarDimensions = CarDimensions(),
+    val car: CarDimensions = CarDimensions.AYLA,
     val mats: MatLayout = MatLayout(),
     val rig: CameraRig = CameraRig.nominal(car),
     /** Marked mat corners per camera, in pixels of a single 1280x720 picture. */

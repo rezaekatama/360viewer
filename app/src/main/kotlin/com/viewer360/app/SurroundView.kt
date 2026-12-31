@@ -61,11 +61,12 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
         renderMode = RENDERMODE_WHEN_DIRTY
     }
 
-    /** The parts of the car model lie millimetres apart, so as much depth precision as there is. */
+    /** Smooth edges if possible, and as much depth precision as there is: the parts of the car lie millimetres apart. */
     private fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
-        for (depth in intArrayOf(24, 16)) {
+        for ((samples, depth) in listOf(4 to 24, 4 to 16, 2 to 16, 0 to 24, 0 to 16)) {
             val wanted = intArrayOf(
                 EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_DEPTH_SIZE, depth,
+                EGL10.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0, EGL10.EGL_SAMPLES, samples,
                 EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL10.EGL_NONE,
             )
             val found = arrayOfNulls<EGLConfig>(64)
@@ -146,6 +147,8 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
         private val texMatrix = FloatArray(16)
         private lateinit var textured: Program
         private lateinit var colored: Program
+        private lateinit var lit: Program
+        private var eye = 0
         private var quadrant = 0
         private var texMatrixLocation = 0
         private val meshes = HashMap<Mesh, GpuMesh>()
@@ -156,6 +159,8 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
             frameBuffer = 0
             textured = Program(Shaders.TEXTURED_VERTEX, Shaders.TEXTURED_FRAGMENT_EXTERNAL, listOf("aPosition" to 3, "aUv" to 2, "aWeight" to 1))
             colored = Program(Shaders.COLORED_VERTEX, Shaders.COLORED_FRAGMENT, listOf("aPosition" to 3, "aColor" to 4))
+            lit = Program(Shaders.LIT_VERTEX, Shaders.LIT_FRAGMENT, listOf("aPosition" to 3, "aNormal" to 3, "aColor" to 4, "aSurface" to 3))
+            eye = GLES20.glGetUniformLocation(lit.id, "uEye")
             quadrant = GLES20.glGetUniformLocation(textured.id, "uQuadrant")
             texMatrixLocation = GLES20.glGetUniformLocation(textured.id, "uTexMatrix")
 
@@ -256,9 +261,14 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
 
         /** [part] is the section of the combined picture to texture with, see the shader. */
         private fun drawMesh(d: Draw, part: FloatArray?) {
-            val program = if (d.mesh.format == VertexFormat.TEXTURED) textured else colored
+            val program = when (d.mesh.format) {
+                VertexFormat.TEXTURED -> textured
+                VertexFormat.COLORED -> colored
+                VertexFormat.LIT -> lit
+            }
             GLES20.glUseProgram(program.id)
             GLES20.glUniformMatrix4fv(program.transform, 1, false, d.transform, 0)
+            d.eye?.let { GLES20.glUniform4fv(eye, 1, it, 0) }
             part?.let {
                 GLES20.glUniform4fv(quadrant, 1, it, 0)
                 GLES20.glUniformMatrix4fv(texMatrixLocation, 1, false, texMatrix, 0)

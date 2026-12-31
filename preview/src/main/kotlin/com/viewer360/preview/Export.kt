@@ -5,12 +5,15 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.awt.image.BufferedImage
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.Base64
 import java.util.Random
 import javax.imageio.ImageIO
 
 /**
  * Writes the draw calls the app would issue, together with the matching synthetic camera picture,
- * so that render.js can execute them with WebGL.
+ * so that render.js can execute them with WebGL. Arguments: the directory, and "car" for only the car model.
  *
  * The cameras are deliberately mounted crooked. "calibrated" scenes use what the calibrator recovers
  * from the marked mat corners, "from-road" ones what it recovers from a drive without any mats,
@@ -18,6 +21,14 @@ import javax.imageio.ImageIO
  */
 fun main(args: Array<String>) {
     val out = File(args.firstOrNull() ?: "preview/out").apply { mkdirs() }
+    val export = Export(out)
+    if ("car" !in args) street(out, export)
+    car(export)
+    export.write()
+    println("wrote ${out.absolutePath}")
+}
+
+private fun street(out: File, export: Export) {
     val car = CarDimensions()
     val mats = MatLayout()
     val nominal = CameraRig.nominal(car)
@@ -47,9 +58,8 @@ fun main(args: Array<String>) {
     image(SyntheticScene(truth, mats), File(out, "mats.png"))
 
     val radar = VehicleState.NO_ECHO.toMutableList().also { it[7] = 0.9f; it[8] = 0.45f; it[9] = 0.3f; it[10] = 1.2f }
-    val scenes = JSONArray()
     fun add(name: String, view: MainView, rig: CameraRig = solved, picture: String = "street", state: VehicleState = VehicleState(), options: SceneOptions = SceneOptions(), orbit: Orbit = Orbit(), w: Int = 1024, h: Int = 600) {
-        scenes.put(export(name, picture, w, h, SceneBuilder(rig).build(w, h, view, orbit, state, options)))
+        export.add(name, picture, w, h, SceneBuilder(rig).build(w, h, view, orbit, state, options))
     }
     add("01-front", MainView.FRONT, state = VehicleState(steering = 0.35))
     add("02-reverse", MainView.REAR, state = VehicleState(reversing = true, steering = 0.6, radar = radar))
@@ -62,22 +72,30 @@ fun main(args: Array<String>) {
     add("09-mats-uncalibrated", MainView.FRONT, rig = nominal, picture = "mats", options = SceneOptions(showTrajectory = false))
     add("10-street-uncalibrated", MainView.FRONT, rig = nominal, options = SceneOptions(showTrajectory = false))
     add("11-street-from-road", MainView.FRONT, rig = road.rig, options = SceneOptions(showTrajectory = false))
-    // The Ayla in its real size, as recorded from the outside and in the views of the app.
-    val small = CarDimensions(3.66, 1.60, 1.52, 2.45, 0.46, 1.27, 0.60, 0.95, 0.95)
-    val ayla = SceneOptions(ScreenLayout.FULL, model = CarModel.AYLA, paint = Rgba(0.94f, 0.33f, 0.11f), showTrajectory = false)
-    val smallRig = CameraRig.nominal(small)
-    CarMesh.prepare(small, ayla.model, ayla.paint, ayla.carOpacity)?.join()
-    for ((name, azimuth, elevation) in listOf(Triple("front", 28.0, 14.0), Triple("side", 270.0, 12.0), Triple("rear", 205.0, 18.0), Triple("nose", 0.0, 12.0), Triple("tail", 180.0, 12.0), Triple("high", 325.0, 40.0))) {
-        add("ayla-$name", MainView.THREE_D, smallRig, options = ayla, orbit = Orbit(azimuth, elevation, 5.6), w = 1280, h = 720)
-    }
-    add("ayla-app", MainView.THREE_D, smallRig, state = VehicleState(leftIndicator = true, steering = 0.7), options = ayla.copy(layout = ScreenLayout.BIRD_LEFT, showTrajectory = true), orbit = Orbit(150.0, 28.0, 6.5))
-    add("ayla-doors", MainView.THREE_D, smallRig, state = VehicleState(reversing = true, doors = Doors(frontLeft = true, rearRight = true, trunk = true)), options = ayla.copy(layout = ScreenLayout.BIRD_LEFT), orbit = Orbit(205.0, 35.0, 6.5))
-    File(out, "scenes.json").writeText(
-        JSONObject().put("scenes", scenes)
-            .put("shaders", JSONArray(listOf(Shaders.TEXTURED_VERTEX, Shaders.TEXTURED_FRAGMENT_2D, Shaders.COLORED_VERTEX, Shaders.COLORED_FRAGMENT)))
-            .toString(),
-    )
-    println("wrote ${out.absolutePath}")
+}
+
+/** The Ayla in its real size, as recorded from the outside and in the views of the app. */
+private fun car(export: Export) {
+    val small = CarDimensions.AYLA
+    val rig = CameraRig.nominal(small)
+    export.picture("small") { SyntheticScene(rig) }
+    val builder = SceneBuilder(rig)
+    val alone = SceneOptions(ScreenLayout.FULL, model = CarModel.AYLA, paint = Rgba(0.94f, 0.26f, 0.07f), showTrajectory = false)
+    val beside = alone.copy(layout = ScreenLayout.BIRD_LEFT, showTrajectory = true)
+    CarMesh.prepare(small, alone.model, alone.paint, alone.carOpacity)?.join()
+    fun outside(name: String, azimuth: Double, elevation: Double, distance: Double = 5.5) =
+        export.add("ayla-$name", "small", 1600, 900, builder.build(1600, 900, MainView.THREE_D, Orbit(azimuth, elevation, distance), VehicleState(), alone))
+    outside("front", 32.0, 13.0)
+    outside("side", 270.0, 12.0)
+    outside("rear", 210.0, 16.0)
+    outside("nose", 0.0, 12.0)
+    outside("tail", 180.0, 12.0)
+    outside("high", 325.0, 42.0)
+    fun inside(name: String, orbit: Orbit, state: VehicleState, options: SceneOptions = beside) =
+        export.add("ayla-$name", "small", 1024, 600, builder.build(1024, 600, MainView.THREE_D, orbit, state, options))
+    inside("app", Orbit(150.0, 28.0, 6.5), VehicleState(leftIndicator = true, steering = 0.7))
+    inside("doors", Orbit(205.0, 35.0, 6.5), VehicleState(reversing = true, doors = Doors(frontLeft = true, rearRight = true, trunk = true)))
+    inside("bonnet", Orbit(40.0, 25.0, 6.5), VehicleState(rightIndicator = true, doors = Doors(frontRight = true, rearLeft = true, hood = true)))
 }
 
 /** Files for the original app, and where its own code has to find some road points if it reads them correctly. */
@@ -97,24 +115,46 @@ private fun image(scene: SyntheticScene, file: File) {
     ImageIO.write(img, "png", file)
 }
 
-private fun export(name: String, picture: String, w: Int, h: Int, panes: List<PaneScene>) = JSONObject()
-    .put("name", name).put("picture", picture).put("width", w).put("height", h)
-    .put(
-        "panes",
-        JSONArray(
-            panes.map { p ->
-                JSONObject().put("rect", JSONArray(listOf(p.pane.x, p.pane.y, p.pane.width, p.pane.height))).put(
-                    "draws",
-                    JSONArray(
-                        p.draws.map { d ->
-                            JSONObject().put("format", d.mesh.format.name).put("v", JSONArray(d.mesh.vertices.map { it.toDouble() }))
-                                .put("i", JSONArray(d.mesh.indices.map { it.toInt() and 0xffff }))
-                                .put("m", JSONArray(d.transform.map { it.toDouble() })).put("blend", d.blend.name)
-                                .put("depth", d.depth).put("cull", d.cull)
-                                .put("quadrant", d.camera?.let { c -> JSONArray(GridLayout().uniform(c).map { it.toDouble() }) } ?: JSONObject.NULL)
-                        },
-                    ),
-                )
-            },
-        ),
-    )
+/** Collects scenes; meshes are stored once however many scenes show them. */
+private class Export(private val out: File) {
+    private val scenes = JSONArray()
+    private val meshes = JSONArray()
+    private val known = java.util.IdentityHashMap<Mesh, Int>()
+
+    /** Keeps the picture of an earlier run. */
+    fun picture(name: String, scene: () -> SyntheticScene) {
+        val file = File(out, "$name.png")
+        if (!file.exists()) image(scene(), file)
+    }
+
+    private fun index(m: Mesh) = known.getOrPut(m) {
+        fun base64(bytes: Int, fill: (ByteBuffer) -> Unit) =
+            Base64.getEncoder().encodeToString(ByteBuffer.allocate(bytes).order(ByteOrder.LITTLE_ENDIAN).also(fill).array())
+        meshes.put(
+            JSONObject().put("format", m.format.name)
+                .put("v", base64(m.vertices.size * 4) { it.asFloatBuffer().put(m.vertices) })
+                .put("i", base64(m.indices.size * 2) { it.asShortBuffer().put(m.indices) }),
+        )
+        meshes.length() - 1
+    }
+
+    private fun numbers(a: FloatArray?) = a?.let { v -> JSONArray(v.map { it.toDouble() }) } ?: JSONObject.NULL
+
+    fun add(name: String, picture: String, w: Int, h: Int, panes: List<PaneScene>) {
+        val shown = panes.map { p ->
+            val draws = p.draws.map { d ->
+                JSONObject().put("mesh", index(d.mesh)).put("m", numbers(d.transform)).put("blend", d.blend.name).put("eye", numbers(d.eye))
+                    .put("depth", d.depth).put("cull", d.cull).put("quadrant", numbers(d.camera?.let(GridLayout()::uniform)))
+            }
+            JSONObject().put("rect", JSONArray(listOf(p.pane.x, p.pane.y, p.pane.width, p.pane.height))).put("draws", JSONArray(draws))
+        }
+        scenes.put(JSONObject().put("name", name).put("picture", picture).put("width", w).put("height", h).put("panes", JSONArray(shown)))
+    }
+
+    fun write() {
+        val shaders = listOf(
+            Shaders.TEXTURED_VERTEX, Shaders.TEXTURED_FRAGMENT_2D, Shaders.COLORED_VERTEX, Shaders.COLORED_FRAGMENT, Shaders.LIT_VERTEX, Shaders.LIT_FRAGMENT,
+        )
+        File(out, "scenes.json").writeText(JSONObject().put("scenes", scenes).put("meshes", meshes).put("shaders", JSONArray(shaders)).toString())
+    }
+}
