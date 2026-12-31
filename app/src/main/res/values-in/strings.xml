@@ -116,6 +116,7 @@
     <string name="save">Simpan</string>
     <string name="cancel">Batal</string>
     <string name="number_invalid">Masukkan angka antara %1$s dan %2$s</string>
+    <string name="m_ayla">Ukuran Ayla 1.2 R</string>
     <string name="m_length">Panjang mobil (cm)</string>
     <string name="m_width">Lebar mobil (cm)</string>
     <string name="m_height">Tinggi mobil (cm)</string>
@@ -184,5 +185,6 @@
     <string name="import_lens">Tabel lensa yang cocok ditemukan.</string>
     <string name="import_settings">Pengaturan buka otomatis (sein, pintu, sensor, jeda) juga ikut diambil.</string>
     <string name="import_only_settings">Aplikasi asli belum dikalibrasi. Ambil pengaturan buka otomatisnya saja?</string>
+    <string name="import_ayla">Ukuran mobil dan posisi kamera disesuaikan ke ukuran asli Ayla 1.2 R (366 × 160 × 152 cm).</string>
     <string name="import_done">Berhasil diimpor</string>
 </resources>

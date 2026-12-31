@@ -2,6 +2,7 @@ package com.viewer360.core
 
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.math.abs
 
 /** Where each camera sits in the combined 2x2 picture. */
 data class GridLayout(
@@ -31,6 +32,41 @@ data class CalibrationData(
     val measured: Boolean = false,
 ) {
     val calibrated get() = measured || points.size == CameraId.entries.size
+
+    /**
+     * The same installation on a car whose measurements turn out to be [real]. Marked mats are solved anew.
+     * What was found from the road has no such reference, but the length of the car gives its scale: enlarging
+     * or shrinking everything alike keeps the pictures joined exactly as they were.
+     */
+    fun fittedTo(real: CarDimensions): CalibrationData {
+        if (real == car) return this
+        // The original app's cloth has a fixed width, so its mats stay where they are when the car gets narrower.
+        val laid = if (measured && points.isNotEmpty()) mats.copy(sideGap = mats.sideGap + car.halfWidth - real.halfWidth) else mats
+        if (!calibrated) return copy(car = real, mats = laid, rig = CameraRig.nominal(real))
+        if (points.size == CameraId.entries.size) {
+            fun total(solved: Map<CameraId, CalibrationResult>) = solved.values.sumOf { it.rmsPixels }
+            val before = CameraId.entries.sumOf { Calibrator.deviation(rig[it], mats.pointsFor(it, car), points.getValue(it)) }
+            val nominal = CameraRig.nominal(real)
+            fun solve(sigma: DoubleArray) = CameraId.entries.associateWith {
+                Calibrator.solve(rig[it].copy(position = nominal[it].position), laid.pointsFor(it, real), points.getValue(it), sigma)
+            }
+            val sameLens = solve(Calibrator.LENS_KNOWN)
+            val free = solve(Calibrator.SIGMA)
+            val best = if (total(free) < total(sameLens) / 2) free else sameLens
+            // Otherwise the mats were not laid around a car of this size, and the old solution is the better one.
+            if (total(best) <= maxOf(before * 1.5, 1.5 * CameraId.entries.size)) {
+                return copy(car = real, mats = laid, rig = CameraRig(real, best.mapValues { it.value.camera }))
+            }
+        }
+        val front = rig[CameraId.FRONT].position.y
+        val rear = rig[CameraId.REAR].position.y
+        val scale = if (abs(real.length - car.length) < 0.01) 1.0 else (real.length / (front - rear)).takeIf { it in 0.4..2.5 } ?: 1.0
+        val middle = if (scale == 1.0) 0.0 else (front + rear) / 2
+        return copy(
+            car = real, measured = true, points = emptyMap(),
+            rig = CameraRig(real, rig.cameras.mapValues { (_, c) -> c.copy(position = (c.position - V3(0.0, middle, 0.0)) * scale) }),
+        )
+    }
 
     fun toJson(): String {
         val o = JSONObject()

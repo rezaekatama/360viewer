@@ -82,4 +82,56 @@ class CalibrationTest {
         assertTrue(back.calibrated)
         assertEquals(pts.getValue(CameraId.LEFT)[5][0], back.points.getValue(CameraId.LEFT)[5][0], 1e-9)
     }
+
+    private val real = CarDimensions.AYLA
+
+    /** What cameras on the real car see of its mats, solved as if the car were 4.86 m long. */
+    private fun mistaken(rnd: Random): Pair<CameraRig, CalibrationData> {
+        val truth = CameraRig(real, CameraId.entries.associateWith { id ->
+            val n = CameraRig.nominal(real)[id]
+            fun j(s: Double) = (rnd.nextDouble() * 2 - 1) * s
+            n.copy(position = n.position + V3(j(.05), j(.05), j(.05)), yawDeg = n.yawDeg + j(6.0), pitchDeg = n.pitchDeg + j(8.0), rollDeg = j(4.0))
+        })
+        val px = CameraId.entries.associateWith { id -> mats.pointsFor(id, real).map { truth[id].project(it)!! } }
+        val rig = CameraRig(car, CameraId.entries.associateWith { Calibrator.solve(CameraRig.nominal(car)[it], mats.pointsFor(it, car), px.getValue(it)).camera })
+        return truth to CalibrationData(car, mats, rig, px)
+    }
+
+    @Test
+    fun `correcting the size of the car puts marked cameras right`() {
+        val (truth, wrong) = mistaken(Random(5))
+        val right = wrong.fittedTo(real)
+        assertEquals(real, right.car)
+        assertEquals(wrong.points, right.points)
+        for (id in CameraId.entries) {
+            val e = groundError(truth[id], right.rig[id], mats.pointsFor(id, real))
+            assertTrue("$id misplaces the mats by $e m", e < 0.06)
+        }
+    }
+
+    @Test
+    fun `cameras found from the road keep their seams and span the real car`() {
+        val rig = CameraRig(car, CameraId.entries.associateWith { actual(it, Random(it.ordinal + 3L)) })
+        val old = CalibrationData(car, rig = rig, measured = true)
+        val new = old.fittedTo(real)
+        assertEquals(real.length, new.rig[CameraId.FRONT].position.y - new.rig[CameraId.REAR].position.y, 1e-9)
+        val scale = new.rig[CameraId.FRONT].position.z / rig[CameraId.FRONT].position.z
+        // One place on the road, seen by two cameras: still one place afterwards.
+        val spot = V3(-1.9, 3.2, 0.0)
+        val at = listOf(CameraId.FRONT, CameraId.LEFT).map { id ->
+            val q = rig[id].project(spot)!!
+            val d = new.rig[id].unproject(q[0], q[1])
+            new.rig[id].position + d * (-new.rig[id].position.z / d.z)
+        }
+        assertEquals(at[0].x, at[1].x, 1e-4)
+        assertEquals(at[0].y, at[1].y, 1e-4)
+        assertEquals(-1.9 * scale, at[0].x, 1e-4)
+    }
+
+    @Test
+    fun `an uncalibrated car gets the usual mountings of its real size`() {
+        val old = CalibrationData(CarDimensions())
+        assertEquals(CameraRig.nominal(real), old.fittedTo(old.car.withBodyOf(real)).rig)
+        assertEquals(0.71, car.copy(frontCameraHeight = 0.71).withBodyOf(real).frontCameraHeight, 0.0)
+    }
 }

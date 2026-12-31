@@ -107,7 +107,7 @@ class AutoCalibrationActivity : ToolActivity() {
         park = button(R.string.auto_park) { tune() }
         measure = button(R.string.calib_measure) {
             measurementsDialog(data.car, null) { car, _ ->
-                data = data.copy(car = car)
+                data = data.fittedTo(car)
                 shown = currentRig()
                 view.requestRender()
             }

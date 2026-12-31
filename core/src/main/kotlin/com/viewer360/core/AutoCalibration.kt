@@ -100,12 +100,13 @@ class AutoCalibrator(private val start: CameraRig, /** From 0 to 1, called on se
         var road = emptyList<Match>()
         // Search less widely as things fall into place, but per corner: one may need longer than the others.
         val stage = IntArray(Seam.entries.size)
+        var settled = 0
         for (round in 0 until MAX_ROUNDS) {
             seams = matchSeams(used, state) { RADII[stage[it.ordinal]] }
             if (driving) road = matchRoad(used, state, if (round == 0) 0.12 else 0.06)
             state = optimise(state, road + seams.map { it.second }, prior, if (round == 0) 2.0 else 1.0, 25)
             progress(0.45 + 0.55 * (round + 1) / MAX_ROUNDS)
-            if (stage.all { it == RADII.lastIndex }) break
+            if (stage.all { it == RADII.lastIndex } && ++settled == FINE_ROUNDS) break
             for (s in Seam.entries) {
                 val found = seams.count { it.first == s && roadError(state, it.second) < 0.05 }
                 val i = s.ordinal
@@ -445,7 +446,10 @@ class AutoCalibrator(private val start: CameraRig, /** From 0 to 1, called on se
     companion object {
         /** Fewer than this are treated as a standing car. */
         const val MIN_FRAMES = 6
-        private const val MAX_ROUNDS = 6
+        private const val MAX_ROUNDS = 9
+
+        /** Rounds at the closest look; with only one, a corner could stay almost 4 cm apart. */
+        private const val FINE_ROUNDS = 4
 
         /** Deviations from the assumed pitch and yaw to start from, in degrees. */
         private val MOUNTINGS = listOf(0.0, -14.0, 14.0).flatMap { p -> listOf(0.0, -10.0, 10.0).map { p to it } }

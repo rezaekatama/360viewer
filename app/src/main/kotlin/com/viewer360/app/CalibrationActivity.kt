@@ -44,7 +44,7 @@ class CalibrationActivity : ToolActivity() {
     private lateinit var saveButton: Button
     private val cameraButtons = HashMap<CameraId, Button>()
 
-    private var car = CarDimensions()
+    private var car = CarDimensions.AYLA
     private var mats = MatLayout()
     private val points = HashMap<CameraId, MutableList<DoubleArray>>()
 

@@ -28,6 +28,10 @@ data class CarDimensions(
     val rearAxleY get() = -halfLength + rearOverhang
     val frontAxleY get() = rearAxleY + wheelbase
 
+    /** The body of [other] with the camera heights of this one, unless those were never entered either. */
+    fun withBodyOf(other: CarDimensions) = if (this == CarDimensions()) other else
+        other.copy(frontCameraHeight = frontCameraHeight, rearCameraHeight = rearCameraHeight, sideCameraHeight = sideCameraHeight)
+
     companion object {
         /** Daihatsu Ayla 1.2 R, 2017: what the app starts from until other measurements are entered or imported. */
         val AYLA = CarDimensions(
@@ -131,7 +135,7 @@ data class CameraRig(val car: CarDimensions, val cameras: Map<CameraId, FisheyeC
 
     companion object {
         /** Where the cameras of a typical installation sit, before any calibration. */
-        fun nominal(car: CarDimensions = CarDimensions(), focal: Double = FisheyeCamera.DEFAULT_FOCAL): CameraRig {
+        fun nominal(car: CarDimensions = CarDimensions.AYLA, focal: Double = FisheyeCamera.DEFAULT_FOCAL): CameraRig {
             val sideX = car.halfWidth + 0.08
             val sideY = car.halfLength - car.mirrorFromFront
             return CameraRig(

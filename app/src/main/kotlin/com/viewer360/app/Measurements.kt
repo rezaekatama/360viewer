@@ -48,7 +48,16 @@ internal fun Activity.measurementsDialog(car: CarDimensions, mats: MatLayout?, d
     }
     val dialog = AlertDialog.Builder(this).setTitle(R.string.calib_measure)
         .setView(ScrollView(this).apply { addView(list) })
-        .setPositiveButton(R.string.save, null).setNegativeButton(R.string.cancel, null).show()
+        .setPositiveButton(R.string.save, null).setNegativeButton(R.string.cancel, null)
+        .setNeutralButton(R.string.m_ayla, null).show()
+    // The body only: how high the cameras sit depends on the installation.
+    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+        val a = CarDimensions.AYLA
+        listOf(a.length, a.width, a.height, a.wheelbase, a.rearOverhang, a.mirrorFromFront).forEachIndexed { i, v ->
+            inputs[i].setText(Math.round(v * 100).toString())
+            inputs[i].error = null
+        }
+    }
     // Set separately so that a wrong number keeps the dialog open.
     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
         var valid = true

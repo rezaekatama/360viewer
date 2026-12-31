@@ -7,7 +7,7 @@ import org.junit.Test
 import java.util.Random
 import kotlin.math.hypot
 
-internal val CAR = CarDimensions()
+internal val CAR = CarDimensions.AYLA
 
 internal fun installation(rnd: Random, position: Double, angle: Double, focal: Double, lens: Double = 1.0): CameraRig {
     fun j(s: Double) = (rnd.nextDouble() * 2 - 1) * s

@@ -23,6 +23,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        prefs.adoptAylaSize()
         signals = VehicleSignals(this, prefs)
         display = DisplayController(this)
         signals.onChange = display::onVehicle

@@ -116,6 +116,7 @@
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
     <string name="number_invalid">Please enter a number between %1$s and %2$s</string>
+    <string name="m_ayla">Size of the Ayla 1.2 R</string>
     <string name="m_length">Car length (cm)</string>
     <string name="m_width">Car width (cm)</string>
     <string name="m_height">Car height (cm)</string>
@@ -184,5 +185,6 @@
     <string name="import_lens">The matching lens tables were found.</string>
     <string name="import_settings">The settings for opening automatically (signals, doors, sensors, delays) are taken over as well.</string>
     <string name="import_only_settings">The original app is not calibrated. Take over its settings for opening automatically?</string>
+    <string name="import_ayla">The car and the camera positions are adjusted to the real size of the Ayla 1.2 R (366 × 160 × 152 cm).</string>
     <string name="import_done">Imported</string>
 </resources>

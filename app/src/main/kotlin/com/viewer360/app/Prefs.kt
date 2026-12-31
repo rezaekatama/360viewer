@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import com.viewer360.core.CalibrationData
 import com.viewer360.core.CameraId
+import com.viewer360.core.CarDimensions
 import com.viewer360.core.CarMesh
 import com.viewer360.core.CarModel
 import com.viewer360.core.GridLayout
@@ -52,7 +53,7 @@ class Prefs(context: Context) {
         mirrorRear = raw.getBoolean(MIRROR_REAR, true),
         invertSteering = raw.getBoolean(INVERT_STEERING, false),
         maxWheelAngleDeg = number(WHEEL_ANGLE, 35).coerceIn(5, 60).toDouble(),
-        model = MODELS.getOrElse(number(MODEL, 0)) { MODELS[0] },
+        model = carModel,
         paint = PAINTS.getOrElse(number(PAINT, DEFAULT_PAINT)) { PAINTS[DEFAULT_PAINT] },
         carOpacity = if (raw.getBoolean(TRANSPARENT, false)) 0.45f else 1f,
     )
@@ -79,6 +80,26 @@ class Prefs(context: Context) {
     var calibrationDraft: CalibrationData?
         get() = load(DRAFT)
         set(value) = raw.edit().putString(DRAFT, value?.toJson()).apply()
+
+    /**
+     * Calibrations from before the app knew the size of the Ayla carry that of another car, which stretches the
+     * model and misplaces the cameras. Done once, so that measurements entered later are respected.
+     */
+    fun adoptAylaSize() {
+        if (raw.getBoolean(AYLA_SIZED, false) || !drawsAyla) return
+        val stored = load(CALIBRATION)
+        val draft = load(DRAFT)
+        stored?.let { calibration = sizedForModel(it) }
+        draft?.let { calibrationDraft = sizedForModel(it) }
+        raw.edit().putBoolean(AYLA_SIZED, true).apply()
+    }
+
+    /** With the Ayla as the car on screen, its real measurements count, whatever [data] came with. */
+    fun sizedForModel(data: CalibrationData) = if (drawsAyla) data.fittedTo(data.car.withBodyOf(CarDimensions.AYLA)) else data
+
+    val drawsAyla get() = carModel == CarModel.AYLA
+
+    private val carModel get() = MODELS.getOrElse(number(MODEL, 0)) { MODELS[0] }
 
     /** Whether the user has been asked about taking over the original app's calibration. */
     var importOffered: Boolean
@@ -152,6 +173,7 @@ class Prefs(context: Context) {
         const val REVERSE_HOLD = "reverse_hold"
         const val TURN_HOLD = "turn_hold"
         private const val CALIBRATION = "calibration"
+        private const val AYLA_SIZED = "ayla_sized"
         private const val IMPORT_OFFERED = "import_offered"
         private const val REPLACING_OFFERED = "replacing_offered"
         private const val DRAFT = "calibration_draft"

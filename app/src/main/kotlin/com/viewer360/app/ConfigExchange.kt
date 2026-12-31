@@ -236,10 +236,11 @@ class ConfigExchange(private val activity: Activity, private val onImported: () 
             for ((id, rms) in found.rmsPixels) append("${activity.getString(names.getValue(id))}: ${activity.getString(R.string.import_px, rms.coerceAtMost(999.0))}\n")
             append("\n").append(activity.getString(if (found.lensKnown) R.string.import_lens else R.string.import_no_lens))
             if (found.rmsPixels.values.any { it > VendorConfig.POOR_PIXELS }) append("\n").append(activity.getString(R.string.import_poor))
+            if (app.prefs.drawsAyla) append("\n\n").append(activity.getString(R.string.import_ayla))
             if (settings != null) append("\n\n").append(activity.getString(R.string.import_settings))
         }
         confirm(text) {
-            app.prefs.calibration = found.data
+            app.prefs.calibration = app.prefs.sizedForModel(found.data)
             found.view?.let(app.prefs::adopt)
             settings?.let(app.prefs::adopt)
         }

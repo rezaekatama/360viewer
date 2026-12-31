@@ -2,6 +2,7 @@ package com.viewer360.core
 
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -68,13 +69,21 @@ data class CalibrationResult(val camera: FisheyeCamera, val rmsPixels: Double) {
  */
 object Calibrator {
     /** Position (m), yaw, pitch, roll (degrees), focal length (px), k1, centre (px). */
-    private val SIGMA = doubleArrayOf(0.12, 0.12, 0.12, 25.0, 25.0, 15.0, 60.0, 0.02, 15.0, 15.0)
+    internal val SIGMA = doubleArrayOf(0.12, 0.12, 0.12, 25.0, 25.0, 15.0, 60.0, 0.02, 15.0, 15.0)
 
     /** For a lens described by its manufacturer: only the mounting is unknown. */
     internal val LENS_KNOWN = doubleArrayOf(0.3, 0.3, 0.3, 30.0, 30.0, 20.0, 1.0, 1e-4, 0.5, 0.5)
     private val STEP = doubleArrayOf(1e-5, 1e-5, 1e-5, 1e-4, 1e-4, 1e-4, 1e-3, 1e-6, 1e-3, 1e-3)
     private const val PIXEL_SIGMA = 1.5
     private const val UNSEEN_PENALTY = 2000.0
+
+    /** Root mean square distance in pixels between [pixels] and where [camera] sees [world]. */
+    internal fun deviation(camera: FisheyeCamera, world: List<V3>, pixels: List<DoubleArray>) = sqrt(
+        world.indices.sumOf { i ->
+            val seen = camera.project(world[i]) ?: return Double.MAX_VALUE / 8
+            (seen[0] - pixels[i][0]).pow(2) + (seen[1] - pixels[i][1]).pow(2)
+        } / world.size,
+    )
 
     fun solve(nominal: FisheyeCamera, world: List<V3>, pixels: List<DoubleArray>, sigma: DoubleArray = SIGMA): CalibrationResult {
         require(world.size == pixels.size && world.size >= 4) { "Need matching world and pixel points" }
