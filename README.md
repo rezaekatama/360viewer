@@ -61,6 +61,12 @@ Langkah pertama setelah terpasang:
 
 *Setelan → Diagnostik* menampilkan sinyal yang diterima dan bisa menirukan sinyal mobil.
 
+### Tombol di head unit atau setir
+
+Pilih **360 Viewer** sebagai *navigation app* (atau aplikasi tombol) di pengaturan head unit. Tekan sekali untuk membuka;
+tekan lagi selagi tampil untuk kembali ke aplikasi sebelumnya. Dari layar Setelan atau kalibrasi, tekanan pertama
+kembali ke tampilan 360. Ini berlaku untuk semua cara meluncurkan aplikasi, termasuk Tasker (*Launch App*).
+
 ## Kalibrasi tanpa kain
 
 *Setelan → Kalibrasi tanpa kain*

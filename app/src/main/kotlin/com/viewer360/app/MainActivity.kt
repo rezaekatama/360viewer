@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.GestureDetector
 import android.view.Gravity
 import android.view.MotionEvent
@@ -51,6 +52,13 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     private lateinit var calibration: CalibrationData
     private var orbit = Orbit()
     private var blinkOn = true
+
+    /** From becoming visible until being covered completely; the pause that comes with a new intent does not count. */
+    private var inFront = false
+    private var shownAt = 0L
+
+    /** On the way to the background, so there is no point in starting the camera again. */
+    private var leaving = false
 
     @Volatile
     private var frame: Frame? = null
@@ -106,6 +114,12 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        val byDriver = !intent.getBooleanExtra(EXTRA_AUTOMATIC, false)
+        if (byDriver && inFront && SystemClock.uptimeMillis() - shownAt >= REOPEN_MS) {
+            // A steering wheel or panel button that opens this app also puts it away again.
+            leaving = moveTaskToBack(true)
+            if (leaving) return
+        }
         noteOrigin(intent)
     }
 
@@ -185,6 +199,8 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     }
 
     override fun onStop() {
+        inFront = false
+        leaving = false
         app.display.detach(this)
         app.prefs.raw.unregisterOnSharedPreferenceChangeListener(this)
         app.signals.release()
@@ -193,6 +209,9 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
 
     override fun onResume() {
         super.onResume()
+        if (leaving) return
+        if (!inFront) shownAt = SystemClock.uptimeMillis()
+        inFront = true
         @Suppress("DEPRECATION") // WindowInsetsController needs API 30
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
@@ -207,6 +226,7 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     }
 
     override fun onPause() {
+        leaving = false
         handler.removeCallbacks(blink)
         handler.removeCallbacks(spin)
         surround.onPause()
@@ -299,5 +319,8 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     companion object {
         /** Set when a vehicle signal rather than the driver opened the view. */
         const val EXTRA_AUTOMATIC = "automatic"
+
+        /** A button press that comes just after a vehicle signal opened the view was meant to open it, too. */
+        private const val REOPEN_MS = 700L
     }
 }
