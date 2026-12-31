@@ -22,10 +22,14 @@ mengikuti **Ukuran** di kalibrasi; bawaannya ukuran Ayla 1.2 R: 3,66 × 1,60 × 
 model Ayla dipilih, kalibrasi lama (sekali, saat pembaruan) dan hasil impor disesuaikan ke ukuran ini, termasuk posisi
 keempat kameranya. Tombol **Ukuran Ayla 1.2 R** di jendela Ukuran mengisi angkanya kembali.
 
+![sein kiri dan mundur](docs/images/lampu.jpg)
+
 ## Fitur
 
 - Tampilan dari atas digabung dengan kamera depan, belakang, kiri, kanan, lebar, atau 3D yang bisa diputar.
 - Garis lintasan mengikuti setir, tampilan sensor parkir, pintu, dan lampu sein.
+- Lampu di model ikut menyala: sein berkedip (depan, belakang, spion) dan lampu mundur, dengan cahaya di aspal supaya terlihat juga dari atas.
+- Pelat nomor sendiri di depan dan belakang: nomor, masa berlaku, hitam atau putih (Setelan → Tampilan). Hanya disimpan di perangkat.
 - Model mobil Daihatsu Ayla 1.2 R (2017) oranye metalik, atau hatchback polos; tujuh warna, bisa transparan (Setelan → Tampilan).
 - Terbuka sendiri saat mundur, sein, hazard, pintu terbuka, atau ada rintangan dekat (bisa diatur).
 - **Kalibrasi tanpa kain**: posisi keempat kamera dihitung dari tekstur jalan.
@@ -33,7 +37,7 @@ keempat kameranya. Tombol **Ukuran Ayla 1.2 R** di jendela Ukuran mengisi angkan
 - Perintah suara lewat broadcast yang sama dengan aplikasi asli.
 - Mode demo tanpa kamera.
 
-Tidak dibuat: perekam (DVR), foto dan video tabrakan, toko model mobil, pelat nomor, dan aktivasi.
+Tidak dibuat: perekam (DVR), foto dan video tabrakan, toko model mobil, dan aktivasi.
 
 ## Memasang
 

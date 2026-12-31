@@ -70,6 +70,16 @@
         <item>Oranye metalik</item>
     </string-array>
     <string name="pref_transparent">Mobil transparan</string>
+    <string name="pref_plate">Plat nomor</string>
+    <string name="pref_plate_hint">Ditampilkan di model mobil. Kosongkan untuk plat polos. Contoh: B 1234 ABC</string>
+    <string name="pref_plate_expiry">Masa berlaku plat</string>
+    <string name="pref_plate_expiry_hint">Bulan dan tahun, misalnya 05.27. Kosongkan untuk menyembunyikan.</string>
+    <string name="pref_plate_colour">Warna plat</string>
+    <string-array name="plate_colours">
+        <item>Hitam, tulisan putih</item>
+        <item>Putih, tulisan hitam</item>
+    </string-array>
+    <string name="plate_expiry_invalid">Isi bulan dan tahun, misalnya 05.27</string>
 
     <string name="cat_trigger">Buka otomatis</string>
     <string name="pref_replace">Gantikan aplikasi 360 asli</string>

@@ -9,6 +9,7 @@ import com.viewer360.core.CarDimensions
 import com.viewer360.core.CarMesh
 import com.viewer360.core.CarModel
 import com.viewer360.core.GridLayout
+import com.viewer360.core.NumberPlate
 import com.viewer360.core.Rgba
 import com.viewer360.core.SceneOptions
 import com.viewer360.core.ScreenLayout
@@ -56,6 +57,11 @@ class Prefs(context: Context) {
         model = carModel,
         paint = PAINTS.getOrElse(number(PAINT, DEFAULT_PAINT)) { PAINTS[DEFAULT_PAINT] },
         carOpacity = if (raw.getBoolean(TRANSPARENT, false)) 0.45f else 1f,
+        plate = NumberPlate(
+            NumberPlate.cleanText(raw.getString(PLATE, null).orEmpty()),
+            NumberPlate.cleanExpiry(raw.getString(PLATE_EXPIRY, null).orEmpty()).orEmpty(),
+            number(PLATE_COLOUR, 0) == 1,
+        ),
     )
 
     /** Has the car model ready before it is needed. */
@@ -164,6 +170,9 @@ class Prefs(context: Context) {
         /** Not "paint": opening the settings had stored the default of that one, so a new default would not show. */
         const val PAINT = "car_paint"
         const val TRANSPARENT = "transparent"
+        const val PLATE = "plate"
+        const val PLATE_EXPIRY = "plate_expiry"
+        const val PLATE_COLOUR = "plate_colour"
         const val ON_TURN = "on_turn"
         const val ON_HAZARD = "on_hazard"
         const val ON_DOOR = "on_door"

@@ -95,6 +95,12 @@ private fun car(export: Export) {
         export.add("ayla-$name", "small", 1024, 600, builder.build(1024, 600, MainView.THREE_D, orbit, state, options))
     inside("app", Orbit(150.0, 28.0, 6.5), VehicleState(leftIndicator = true, steering = 0.7))
     inside("doors", Orbit(205.0, 35.0, 6.5), VehicleState(reversing = true, doors = Doors(frontLeft = true, rearRight = true, trunk = true)))
+    // Lamps at work and number plates.
+    val plates = beside.copy(plate = NumberPlate("B 1234 ABC", "05.27"))
+    inside("left", Orbit(205.0, 24.0, 5.5), VehicleState(leftIndicator = true), plates)
+    inside("right", Orbit(30.0, 20.0, 5.5), VehicleState(rightIndicator = true), plates.copy(plate = plates.plate.copy(white = true)))
+    inside("reverse", Orbit(170.0, 24.0, 5.5), VehicleState(reversing = true), plates.copy(plate = NumberPlate("AB 123 C")))
+    inside("generic", Orbit(200.0, 24.0, 5.5), VehicleState(reversing = true, hazard = true), plates.copy(model = CarModel.GENERIC))
     inside("bonnet", Orbit(40.0, 25.0, 6.5), VehicleState(rightIndicator = true, doors = Doors(frontRight = true, rearLeft = true, hood = true)))
 }
 

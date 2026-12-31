@@ -53,6 +53,10 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     private var orbit = Orbit()
     private var blinkOn = true
 
+    /** Whether the turn signal lamps are flashing on screen. */
+    private var blinking = false
+    private var resumed = false
+
     /** From becoming visible until being covered completely; the pause that comes with a new intent does not count. */
     private var inFront = false
     private var shownAt = 0L
@@ -220,13 +224,16 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
         chooseSource()
         if (!offerImport()) offerReplacing()
         surround.onResume()
+        resumed = true
         refresh()
-        handler.post(blink)
         handler.post(spin)
     }
 
     override fun onPause() {
         leaving = false
+        resumed = false
+        blinking = false
+        blinkOn = true
         handler.removeCallbacks(blink)
         handler.removeCallbacks(spin)
         surround.onPause()
@@ -283,7 +290,16 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     override fun refresh() {
         if (!::calibration.isInitialized) return
         val d = app.display
-        frame = Frame(d.view, orbit, app.signals.state, app.prefs.sceneOptions(d.alternate), calibration, blinkOn)
+        val s = app.signals.state
+        val flash = resumed && (s.leftIndicator || s.rightIndicator || s.hazard)
+        if (flash != blinking) {
+            // Every flashing starts with the lamps on.
+            blinking = flash
+            blinkOn = true
+            handler.removeCallbacks(blink)
+            if (flash) handler.postDelayed(blink, BLINK_MS)
+        }
+        frame = Frame(d.view, orbit, s, app.prefs.sceneOptions(d.alternate), calibration, blinkOn)
         for ((view, button) in navButtons) button.isSelected = view == d.view && !d.rotating
         rotateButton.isSelected = d.rotating
         surround.requestRender()
@@ -295,14 +311,9 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
 
     private val blink = object : Runnable {
         override fun run() {
-            val s = app.signals.state
-            val lit = s.leftIndicator || s.rightIndicator || s.hazard
-            val next = !lit || !blinkOn
-            if (next != blinkOn) {
-                blinkOn = next
-                refresh()
-            }
-            handler.postDelayed(this, 400)
+            blinkOn = !blinkOn
+            handler.postDelayed(this, BLINK_MS)
+            refresh()
         }
     }
 
@@ -317,6 +328,8 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     }
 
     companion object {
+        private const val BLINK_MS = 400L
+
         /** Set when a vehicle signal rather than the driver opened the view. */
         const val EXTRA_AUTOMATIC = "automatic"
 

@@ -22,6 +22,7 @@ data class CarAppearance(
     val reversing: Boolean = false,
     /** Degrees, positive = right. */
     val wheelAngleDeg: Double = 0.0,
+    val plate: NumberPlate = NumberPlate(),
 )
 
 /** Car bodies generated for the configured dimensions, with light baked into the colours. */
@@ -73,9 +74,14 @@ object CarMesh {
     /** Separate meshes, so that a change of one state does not rebuild everything. [cached] keeps them by key. */
     fun parts(car: CarDimensions, look: CarAppearance, cached: (Any, () -> Mesh) -> Mesh): List<Mesh> {
         val body = if (look.model == CarModel.AYLA) finished(car, look) else null
-        if (body == null) return listOf(cached(look.copy(model = CarModel.GENERIC)) { build(car, look) })
+        val plates = if (look.plate.blank) emptyList() else listOf(
+            cached(Triple(look.plate, look.opacity, body != null)) {
+                PlateMesh(look.plate, look.opacity).build(if (body != null) AylaMesh(car, look.paint, look.opacity).plates() else plates(car))
+            },
+        )
+        if (body == null) return listOf(cached(look.copy(model = CarModel.GENERIC, plate = NumberPlate())) { build(car, look) }) + plates
         fun ayla() = AylaMesh(car, look.paint, look.opacity)
-        val lamps = look.copy(wheelAngleDeg = 0.0, doors = Doors())
+        val lamps = look.copy(wheelAngleDeg = 0.0, doors = Doors(), plate = NumberPlate())
         return buildList {
             addAll(body)
             add(cached(lamps) { ayla().lamps(look) })
@@ -83,6 +89,7 @@ object CarMesh {
             if (look.doors.anyOpen) {
                 add(cached(Triple(look.doors, look.paint, look.opacity)) { ayla().open(look.doors) })
             }
+            addAll(plates)
         }
     }
 
@@ -90,6 +97,11 @@ object CarMesh {
         body?.let { (key, mesh) -> if (key == Body(car, look.paint, look.opacity)) return mesh }
         prepare(car, look.model, look.paint, look.opacity)
         return null
+    }
+
+    /** On the bumpers of the generic car. */
+    private fun plates(car: CarDimensions) = listOf(true, false).map { front ->
+        Triple(V3(0.0, (if (front) 1 else -1) * (car.halfLength + 0.006), car.height * 0.25), front, 1.0)
     }
 
     private fun build(car: CarDimensions, look: CarAppearance): Mesh {

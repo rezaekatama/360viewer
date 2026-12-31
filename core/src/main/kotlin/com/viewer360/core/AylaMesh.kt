@@ -48,13 +48,16 @@ internal class AylaMesh(private val car: CarDimensions, private val paint: Rgba,
 
     private fun lengthwise(q: Double) = section(q).let { targets[it] + (q - stations[it]) * slopes[it] }
 
+    /** A point given as x to the right, q backwards from the front bumper and z up on the real car. */
+    fun place(p: V3) = V3(p.x * sx, lengthwise(p.y), p.z * sz)
+
     /** Turns y and another axis about a hinge given on the real car. */
     private class Hinge(val x: Double, val q: Double, val z: Double, val upright: Boolean, deg: Double) {
         val c = cos(Math.toRadians(deg))
         val s = sin(Math.toRadians(deg))
     }
 
-    private fun Target.add(part: Part, look: Array<Surface>, mirrored: Boolean = false, hinge: Hinge? = null) {
+    private fun Target.add(part: Part, look: Array<Surface>, lookLeft: Array<Surface> = look, mirrored: Boolean = false, hinge: Hinge? = null) {
         val side = if (mirrored) -1.0 else 1.0
         val hx = (hinge?.x ?: 0.0) * sx * side
         val hy = lengthwise(hinge?.q ?: 0.0)
@@ -88,7 +91,7 @@ internal class AylaMesh(private val car: CarDimensions, private val paint: Rgba,
                     nz = my * hinge.s + mz * hinge.c
                 }
             }
-            vertex(x, y, z, nx, ny, nz, look[part.material[i].toInt()], (part.light[i].toInt() and 255) / 255f)
+            vertex(x, y, z, nx, ny, nz, (if (x < 0) lookLeft else look)[part.material[i].toInt()], (part.light[i].toInt() and 255) / 255f)
         }
     }
 
@@ -121,23 +124,30 @@ internal class AylaMesh(private val car: CarDimensions, private val paint: Rgba,
 
     // ---- the pieces ---------------------------------------------------------------------------------------------------
 
-    private fun single(name: String, look: Array<Surface>): Mesh {
+    private fun single(name: String, look: Array<Surface>, lookLeft: Array<Surface> = look): Mesh {
         val p = parts.getValue(name)
-        return Mesh(VertexFormat.LIT, Target(p.vertices).also { it.add(p, look) }.floats, p.indices)
+        return Mesh(VertexFormat.LIT, Target(p.vertices).also { it.add(p, look, lookLeft) }.floats, p.indices)
     }
 
     /** Everything that never changes. */
     fun body(): List<Mesh> = surfaces().let { listOf(single("skin", it), single("trim", it)) }
 
-    fun lamps(look: CarAppearance): Mesh = single(
-        "lamps",
-        surfaces {
-            when {
-                it == AylaMaterial.INDICATOR_LEFT && look.leftIndicator || it == AylaMaterial.INDICATOR_RIGHT && look.rightIndicator -> AMBER to 1f
-                it == AylaMaterial.REVERSE && look.reversing -> WHITE to 1f
+    fun lamps(look: CarAppearance): Mesh {
+        fun side(indicator: Boolean) = surfaces {
+            when (it) {
+                AylaMaterial.INDICATOR_LEFT, AylaMaterial.INDICATOR_RIGHT -> if (indicator) AMBER to 1f else null
+                // The clear glass at the rear is shared: the turn signal lights up all of it.
+                AylaMaterial.REVERSE -> if (look.reversing) WHITE to 1f else if (indicator) AMBER_GLASS to 0.9f else null
                 else -> null
             }
-        },
+        }
+        return single("lamps", side(look.rightIndicator), side(look.leftIndicator))
+    }
+
+    /** Middles of the number plates, whether at the front, and their size. */
+    fun plates() = listOf(
+        Triple(place(V3(0.0, 0.0305, 0.490)), true, sx),
+        Triple(place(V3(0.0, 3.6815, 0.449)), false, sx),
     )
 
     fun wheels(angleDeg: Double): Mesh {
@@ -194,7 +204,7 @@ internal class AylaMesh(private val car: CarDimensions, private val paint: Rgba,
         for (l in leaves) {
             val p = parts.getValue(l.name)
             val base = out.used / VertexFormat.LIT.floats
-            out.add(p, look, l.mirrored, l.hinge)
+            out.add(p, look, mirrored = l.mirrored, hinge = l.hinge)
             for (i in p.indices) indices[n++] = (base + (i.toInt() and 0xffff)).toShort()
         }
         return Mesh(VertexFormat.LIT, out.floats, indices)
@@ -212,7 +222,8 @@ internal class AylaMesh(private val car: CarDimensions, private val paint: Rgba,
         /** Middle of the wheels, inwards from the widest point of the body. */
         private const val INSET = 0.105
 
-        private val AMBER = Rgba(1f, 0.62f, 0.05f)
+        private val AMBER = Rgba(1f, 0.72f, 0.12f)
+        private val AMBER_GLASS = Rgba(1f, 0.58f, 0.06f)
         private val WHITE = Rgba(1f, 1f, 0.98f)
 
         private val parts: Map<String, Part> by lazy {

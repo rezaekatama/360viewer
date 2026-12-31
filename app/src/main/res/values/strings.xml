@@ -70,6 +70,16 @@
         <item>Orange metallic</item>
     </string-array>
     <string name="pref_transparent">Transparent car</string>
+    <string name="pref_plate">Number plate</string>
+    <string name="pref_plate_hint">Shown on the car model. Leave empty for a blank plate. Example: B 1234 ABC</string>
+    <string name="pref_plate_expiry">Number plate expiry</string>
+    <string name="pref_plate_expiry_hint">Month and year, for example 05.27. Leave empty to hide it.</string>
+    <string name="pref_plate_colour">Number plate colour</string>
+    <string-array name="plate_colours">
+        <item>White on black</item>
+        <item>Black on white</item>
+    </string-array>
+    <string name="plate_expiry_invalid">Enter month and year, for example 05.27</string>
 
     <string name="cat_trigger">Open automatically</string>
     <string name="pref_replace">Replace the original 360 app</string>

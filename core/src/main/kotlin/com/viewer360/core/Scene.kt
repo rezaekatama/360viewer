@@ -32,6 +32,7 @@ data class SceneOptions(
     val model: CarModel = CarModel.GENERIC,
     val paint: Rgba = Rgba(0.78f, 0.80f, 0.83f),
     val carOpacity: Float = 1f,
+    val plate: NumberPlate = NumberPlate(),
 )
 
 /** Direction and distance of the virtual camera in the 3D view. */
@@ -129,6 +130,7 @@ class SceneBuilder(rig: CameraRig) {
         rightIndicator = blinkOn && (car.rightIndicator || car.hazard),
         reversing = car.reversing,
         wheelAngleDeg = quantize(wheelAngle(car, o)),
+        plate = o.plate,
     )
 
     /** Half-degree steps keep the overlay cache effective while the wheel is moving. */
@@ -136,6 +138,20 @@ class SceneBuilder(rig: CameraRig) {
 
     private fun carDraws(transform: FloatArray, look: CarAppearance, eye: FloatArray) = CarMesh.parts(rig.car, look, ::cached).map {
         Draw(it, transform, if (look.opacity < 1f) Blend.ALPHA else Blend.NONE, depth = true, eye = eye.takeIf { _ -> it.format == VertexFormat.LIT })
+    }
+
+    /** From the ground up: shade, light of the lamps, guide lines, car, and the halos of the lamps. */
+    private fun scenery(m: FloatArray, eye: FloatArray, view: MainView, car: VehicleState, o: SceneOptions, blinkOn: Boolean): List<Draw> {
+        val look = appearance(car, o, blinkOn)
+        val lit = look.leftIndicator || look.rightIndicator || look.reversing
+        return buildList {
+            addAll(surround(m))
+            add(shadow(m))
+            if (lit) add(Draw(cached(listOf("shine", look.leftIndicator, look.rightIndicator, look.reversing)) { LampGlow.road(rig.car, look) }, m, Blend.ADD))
+            for (g in groundOverlays(view, car, o)) add(Draw(g, m, Blend.ALPHA))
+            addAll(carDraws(m, look, eye))
+            if (lit) addAll(LampGlow.halos(rig.car, look, m, eye, ::cached))
+        }
     }
 
     private fun shadow(transform: FloatArray) = Draw(
@@ -191,7 +207,7 @@ class SceneBuilder(rig: CameraRig) {
             Mat4.ortho(halfH * pane.aspect, halfH, 1.0, 40.0),
             Mat4.lookAt(V3(0.0, 0.0, 20.0), V3(0.0, 0.0, 0.0), V3(0.0, 1.0, 0.0)),
         )
-        return surround(m) + shadow(m) + groundOverlays(view, car, o).map { Draw(it, m, Blend.ALPHA) } + carDraws(m, appearance(car, o, blinkOn), floatArrayOf(0f, 0f, 1f, 0f))
+        return scenery(m, floatArrayOf(0f, 0f, 1f, 0f), view, car, o, blinkOn)
     }
 
     private fun orbitDraws(pane: Pane, orbit: Orbit, car: VehicleState, o: SceneOptions, blinkOn: Boolean): List<Draw> {
@@ -207,7 +223,7 @@ class SceneBuilder(rig: CameraRig) {
             Mat4.perspective(2 * Math.toDegrees(atan(tan(Math.toRadians(if (pane.aspect > 1) 26.0 else 35.0)) / lens)), pane.aspect, 1.5, distance + SurroundModel.radius(rig.car) + 5),
             Mat4.lookAt(eye, target, V3(0.0, 0.0, 1.0)),
         )
-        return surround(m) + shadow(m) + groundOverlays(MainView.THREE_D, car, o).map { Draw(it, m, Blend.ALPHA) } + carDraws(m, appearance(car, o, blinkOn), floatArrayOf(eye.x.toFloat(), eye.y.toFloat(), eye.z.toFloat(), 1f))
+        return scenery(m, floatArrayOf(eye.x.toFloat(), eye.y.toFloat(), eye.z.toFloat(), 1f), MainView.THREE_D, car, o, blinkOn)
     }
 
     private fun flatDraws(pane: Pane, spec: ViewSpec, view: MainView, car: VehicleState, o: SceneOptions): List<Draw> {

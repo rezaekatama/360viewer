@@ -18,6 +18,7 @@ import android.provider.Settings
 import android.text.InputType
 import android.widget.Toast
 import com.viewer360.core.CameraId
+import com.viewer360.core.NumberPlate
 
 class SettingsActivity : ToolActivity() {
     private lateinit var exchange: ConfigExchange
@@ -78,6 +79,11 @@ class SettingsActivity : ToolActivity() {
                 list(Prefs.MODEL, R.string.pref_model, resources.getStringArray(R.array.car_models))
                 list(Prefs.PAINT, R.string.pref_paint, resources.getStringArray(R.array.paints), Prefs.DEFAULT_PAINT)
                 switch(Prefs.TRANSPARENT, R.string.pref_transparent, false)
+                text(Prefs.PLATE, R.string.pref_plate, R.string.pref_plate_hint, InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS, NumberPlate::cleanText)
+                text(Prefs.PLATE_EXPIRY, R.string.pref_plate_expiry, R.string.pref_plate_expiry_hint, 0) {
+                    NumberPlate.cleanExpiry(it) ?: null.also { toast(getString(R.string.plate_expiry_invalid)) }
+                }
+                list(Prefs.PLATE_COLOUR, R.string.pref_plate_colour, resources.getStringArray(R.array.plate_colours))
             }
             category(screen, R.string.cat_trigger) {
                 switch(Prefs.SERVICE, R.string.pref_service, true)
@@ -165,6 +171,18 @@ class SettingsActivity : ToolActivity() {
                 }
             }
 
+        /** Stores what [clean] makes of the input, or nothing if that is null. */
+        private fun PreferenceCategory.text(key: String, title: Int, hint: Int, flags: Int, clean: (String) -> String?) =
+            add(EditTextPreference(activity), key, title) { p ->
+                p.setDialogMessage(hint)
+                p.editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or flags
+                p.editText.isSingleLine = true
+                p.setOnPreferenceChangeListener { _, value ->
+                    clean(value as String)?.let { p.text = it }
+                    false
+                }
+            }
+
         private operator fun IntRange.contains(v: Int?) = v != null && v >= first && v <= last
 
         private fun toast(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
@@ -174,7 +192,7 @@ class SettingsActivity : ToolActivity() {
             for (i in 0 until group.preferenceCount) when (val p = group.getPreference(i)) {
                 is PreferenceGroup -> showValues(p)
                 is ListPreference -> p.summary = p.entry
-                is EditTextPreference -> p.summary = p.text
+                is EditTextPreference -> p.summary = p.text.orEmpty().ifEmpty { "–" }
                 is MultiSelectListPreference -> p.summary = p.entryValues.indices.filter { p.entryValues[it] in p.values }.joinToString { p.entries[it] }.ifEmpty { "–" }
             }
         }
