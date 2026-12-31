@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.graphics.Color
 import android.os.Bundle
 import android.util.Log
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
@@ -128,10 +129,11 @@ class AutoCalibrationActivity : ToolActivity() {
         // Without an earlier calibration a parked car does not show enough.
         park.isEnabled = (p == Phase.IDLE || p == Phase.RESULT) && data.calibrated
         measure.isEnabled = p == Phase.IDLE
-        val result = if (p == Phase.RESULT) android.view.View.VISIBLE else android.view.View.GONE
+        for (b in listOf(drive, park, measure)) b.alpha = if (b.isEnabled) 1f else 0.4f
+        val result = if (p == Phase.RESULT) View.VISIBLE else View.GONE
         compare.visibility = result
         save.visibility = result
-        progress.visibility = if (p == Phase.RECORDING || p == Phase.SOLVING) android.view.View.VISIBLE else android.view.View.INVISIBLE
+        progress.visibility = if (p == Phase.RECORDING || p == Phase.SOLVING) View.VISIBLE else View.INVISIBLE
     }
 
     private fun idle() {
@@ -150,7 +152,8 @@ class AutoCalibrationActivity : ToolActivity() {
         enter(Phase.RECORDING)
         hint.setText(R.string.auto_go)
         progress.progress = 0
-        val rig = currentRig()
+        // Not from the present calibration: a bad one could be the very reason for doing this.
+        val rig = CameraRig.nominal(data.car)
         val recorder = DriveRecorder(rig)
         capture(id) { set ->
             val status = recorder.add(set)
@@ -234,6 +237,7 @@ class AutoCalibrationActivity : ToolActivity() {
         compare.setText(R.string.auto_compare)
         enter(Phase.RESULT)
         save.isEnabled = !demo
+        save.alpha = if (demo) 0.4f else 1f
         hint.text = buildString {
             append(getString(if (result.acceptable) R.string.auto_good else R.string.auto_weak))
             append("\n\n")
