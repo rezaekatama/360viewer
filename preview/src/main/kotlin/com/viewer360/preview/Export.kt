@@ -80,7 +80,7 @@ private fun car(export: Export) {
     val rig = CameraRig.nominal(small)
     export.picture("small") { SyntheticScene(rig) }
     val builder = SceneBuilder(rig)
-    val alone = SceneOptions(ScreenLayout.FULL, model = CarModel.AYLA, paint = Rgba(0.93f, 0.195f, 0.055f), showTrajectory = false)
+    val alone = SceneOptions(ScreenLayout.FULL, model = CarModel.AYLA, paint = Rgba(0.94f, 0.26f, 0.07f), showTrajectory = false)
     val beside = alone.copy(layout = ScreenLayout.BIRD_LEFT, showTrajectory = true)
     CarMesh.prepare(small, alone.model, alone.paint, alone.carOpacity)?.join()
     fun outside(name: String, azimuth: Double, elevation: Double, distance: Double = 5.5) =
