@@ -184,7 +184,7 @@ class Prefs(context: Context) {
         private val PAINTS = listOf(
             Rgba(0.78f, 0.80f, 0.83f), Rgba(0.96f, 0.96f, 0.95f), Rgba(0.13f, 0.13f, 0.15f),
             Rgba(0.42f, 0.44f, 0.47f), Rgba(0.72f, 0.09f, 0.10f), Rgba(0.10f, 0.27f, 0.58f),
-            Rgba(0.94f, 0.26f, 0.07f),
+            Rgba(0.93f, 0.195f, 0.055f),
         )
         const val DEFAULT_PAINT = 6
 

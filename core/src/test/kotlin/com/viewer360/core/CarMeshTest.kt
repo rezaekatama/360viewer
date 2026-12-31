@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CarMeshTest {
-    private val paint = Rgba(0.94f, 0.26f, 0.07f)
+    private val paint = Rgba(0.93f, 0.195f, 0.055f)
     private val small = CarDimensions(3.66, 1.60, 1.52, 2.45, 0.46, 1.27, 0.60, 0.95, 0.95)
 
     private fun extent(m: Mesh, axis: Int) = m.format.floats.let { n -> (0 until m.vertices.size / n).map { m.vertices[it * n + axis].toDouble() } }.let { it.min() to it.max() }

@@ -40,11 +40,14 @@ object Ayla {
     private val INTAKE = whole(AylaOutlines.INTAKE)
     private val FOG = flat(AylaOutlines.FOG)
     private val NUMBER = whole(AylaOutlines.NUMBER_AREA)
+    private val VENT = flat(AylaOutlines.VENT, From.REAR)
 
     private val grille = Region(GRILLE)
     private val intake = Region(INTAKE)
     private val fog = Region(FOG)
     private val number = Region(NUMBER)
+    private val vent = Region(VENT)
+    private val tailLamp = Region(flat(AylaOutlines.TAIL_OUTER, From.REAR))
 
     private class Spots(val at: List<V3>, val sharp: List<Boolean>)
 
@@ -76,7 +79,10 @@ object Ayla {
 
     /** Front end in the middle of the car at a height. */
     private val NOSE = Curve(0.007, 0.18, 0.055, 0.205, 0.022, 0.235, 0.030, 0.265, 0.050, 0.33, 0.058, 0.45, 0.056, 0.58, 0.064, 0.70, 0.090, 0.76, 0.130, 0.82, 0.200, 0.88, 0.300, 0.94, 0.425, 1.00, 0.580, 1.10, 0.90)
-    private val TAIL = Curve(0.020, 0.18, 3.60, 0.30, 3.640, 0.38, 3.662, 0.50, 3.668, 0.60, 3.664, 0.72, 3.645, 0.90, 3.603, 1.02, 3.568, 1.12, 3.538, 1.20, 3.505)
+    private val TAIL = Curve(0.012, 0.18, 3.660, 0.24, 3.668, 0.42, 3.672, 0.56, 3.672, 0.62, 3.668, 0.67, 3.648, 0.72, 3.626, 0.80, 3.614, 0.88, 3.600, 0.96, 3.582, 1.05, 3.535, 1.20, 3.503)
+
+    /** How much narrower than at the doors the car is at its rear corners. */
+    private val TAPER = Curve(0.030, 0.24, 0.022, 0.45, 0.026, 0.60, 0.037, 0.72, 0.059, 0.84, 0.079, 0.96, 0.088, 1.08, 0.107)
 
     /** Bonnet, then the shoulder underneath the cabin. */
     private val DECK = Curve(0.10, 0.00, 0.715, 0.10, 0.785, 0.20, 0.843, 0.35, 0.910, 0.60, 0.978, 0.85, 1.014, 1.05, 1.022, 1.40, 1.02, 2.40, 1.08, 3.10, 1.16, 3.60, 1.14)
@@ -97,7 +103,11 @@ object Ayla {
         val skirt = 1 - step(z, 0.268, 0.288)
         side += 0.022 * skirt * step(q, 1.05, 1.13) * (1 - step(q, 2.80, 2.86))
         side += 0.014 * (1 - step(z, 0.245, 0.27)) * (1 - step(q, 0.42, 0.46))
-        side -= 0.022 * square(((0.85 - q) / 0.85).coerceIn(0.0, 1.0)) + 0.014 * square(((q - 2.95) / 0.7).coerceIn(0.0, 1.0))
+        side -= 0.022 * square(((0.85 - q) / 0.85).coerceIn(0.0, 1.0))
+        side -= TAPER(z) * square(((q - 3.0) / 0.6).coerceIn(0.0, 1.2))
+        // Lower edge of the bumper, set off by a crease.
+        val lip = 0.007 * (1 - step(z - 0.030 * step(x, 0.45, 0.75), 0.350, 0.368))
+        side += lip * step(q, 3.36, 3.44)
 
         var nose = NOSE(z) + 0.155 * r2 * r2
         if (q < 0.6) {
@@ -105,19 +115,24 @@ object Ayla {
             nose += 0.030 * step(intake.depth(x, z), 0.003, 0.022)
             nose += 0.022 * step(fog.depth(x, z), 0.004, 0.030)
         }
-        var tail = TAIL(z) - 0.030 * r2 * r2 * r2
-        if (q > 3.2) tail -= 0.022 * step(number.depth(x, z), 0.003, 0.022)
+        var tail = TAIL(z) - 0.030 * r2 - 0.022 * r2 * r2 + lip
+        if (q > 3.2) {
+            tail -= 0.022 * step(number.depth(x, z), 0.003, 0.022)
+            tail -= 0.009 * step(vent.depth(x, z), -0.002, 0.016)
+            // The lamps stand out of the body.
+            tail += 0.016 * step(tailLamp.depth(x, z), -0.002, 0.016) * step(x, 0.50, 0.62)
+        }
 
         // The bonnet is low in the middle and swells above the lamps; a crease runs back along the inside of the swelling.
         val beside = x - (0.415 + 0.17 * (q - 0.20).coerceIn(0.0, 0.8))
         val swelling = step(beside, -0.050, 0.115) * (1 - step(q, 0.45, 1.05))
         val deck = DECK(q) - 0.002 - 0.040 * r2 + 0.031 * swelling
-        val bottom = 0.185 + 0.115 * step(q, 3.30, 3.52)
+        val bottom = 0.185 + step(q, 3.30, 3.52) * (0.083 + 0.040 * step(x, 0.55, 0.75) + 0.036 * (1 - step(x, 0.318, 0.366)))
 
         var d = x - side
         d = smoothMax(d, (nose - q) * 0.9, 0.095)
-        d = smoothMax(d, (q - tail) * 0.9, 0.055)
-        d = smoothMax(d, z - deck, 0.100 - 0.060 * step(q, 0.9, 2.6))
+        d = smoothMax(d, (q - tail) * 0.9, 0.066)
+        d = smoothMax(d, z - deck, 0.100 - 0.060 * step(q, 0.9, 2.0) + 0.040 * step(q, 2.2, 3.1))
         return smoothMax(d, bottom - z, 0.025)
     }
 
@@ -125,7 +140,7 @@ object Ayla {
         val c = x / 0.7
         // Withdraws into the lower body, or its end would show as a fold all around the car.
         val inside = 0.10 * (1 - step(z, 0.80, 1.04))
-        var d = (x - CABIN(z) + inside + 0.018 * square(maxOf(0.0, q - 2.25)) + 0.020 * square(maxOf(0.0, 1.7 - q))) * 0.95
+        var d = (x - CABIN(z) + inside + 0.006 * step(q, 2.25, 2.9) + 0.029 * square(maxOf(0.0, q - 2.25)) + 0.020 * square(maxOf(0.0, 1.7 - q))) * 0.95
         d = smoothMax(d, (0.797 + (z - 1.0) * 1.94 + 0.065 * c * c - q) * 0.46, 0.05)
         d = smoothMax(d, (q - minOf(3.567 - (z - 1.05) * 0.68, TAIL(z) - 0.008) + inside + 0.05 * abs(c * c * c)) * 0.83, 0.040)
         d = smoothMax(d, z - ROOF(q) + 0.045 * c * c, 0.06)
@@ -138,7 +153,7 @@ object Ayla {
         // Rises out of the roof without a step.
         val top = 1.507 - 0.105 * (q - 3.05) - 0.040 * r * r - 0.012 * r4 - 0.030 * (1 - step(q, 2.95, 3.22))
         val tip = 3.500 - 0.060 * r4 - 0.38 * maxOf(0.0, top - 0.015 - z)
-        val under = top - 0.070 - 0.10 * (3.5 - q).coerceIn(0.0, 0.4) - 0.016 * r4
+        val under = top - 0.070 - 0.10 * (3.5 - q).coerceIn(0.0, 0.4) - 0.016 * r4 - 0.016 * (1 - step(x, 0.165, 0.225))
         var d = z - top
         d = smoothMax(d, (q - tip) * 0.93, 0.034)
         d = smoothMax(d, under - z, 0.022)
@@ -161,7 +176,7 @@ object Ayla {
 
     private val body = Surface { px, q, z ->
         val x = abs(px)
-        var d = smoothMin(lower(x, q, z), cabin(x, q, z), 0.045)
+        var d = smoothMin(lower(x, q, z), cabin(x, q, z), 0.045 + 0.035 * step(q, 2.2, 3.1))
         if (q > 2.8) d = smoothMin(d, spoiler(x, q, z), 0.035)
         if (x > 0.7) d = smoothMin(d, handles(x, q, z), 0.006)
         val well = minOf(x - 0.52, ARCH - toAxle(q, z))
@@ -220,8 +235,7 @@ object Ayla {
         body.skin(skin, V3(-0.88, -0.06, 0.12), V3(0.88, 3.74, 1.58), 0.034) { p, n ->
             when {
                 toAxle(p.y, p.z) < ARCH + 0.004 && abs(p.x) > 0.50 -> WELL
-                p.z < 0.32 && n.z < -0.75 -> WELL
-                p.y > 3.10 && p.z > 1.25 && n.z < -0.45 -> PIANO
+                p.z < 0.32 && -n.z > (if (p.y > 3.2 && abs(p.x) < 0.48) 0.5 else 0.75) -> WELL
                 else -> PAINT
             }.ordinal
         }
@@ -251,6 +265,8 @@ object Ayla {
         val low = -0.030 * step(p.y, 1.095, 1.17) * (1 - step(p.y, 1.60, 2.10))
         val high = FOOT(p.y) * (1 - step(p.z, 1.03, 1.42))
         q += low + (high - low) * step(p.z, 0.84, 0.95)
+        // The rear as measured ends a little behind the 3.66 m of the data sheet.
+        q -= 0.017 * step(p.y, 3.36, 3.62)
         return V3(if (p.x < 0) p.x + inwards else p.x - inwards, q, p.z)
     }
 
@@ -268,12 +284,12 @@ object Ayla {
     private val FRONT_GLASS = curve("1.392,0.965 1.647,0.990 2.132,1.052* 2.132,1.362* 1.967,1.350 1.747,1.297 1.547,1.212 1.407,1.120 1.362,1.055", true)
     private val REAR_GLASS = curve("2.312,1.072* 2.812,1.132* 2.812,1.352* 2.312,1.368*", true)
     private val BACK = curve(
-        "0,1.034 0.181,1.039 0.423,1.062 0.570,1.090 0.612,1.108 0.620,1.150 0.600,1.25 0.565,1.315 0.48,1.345 0.25,1.366 0,1.374 " +
-            "-0.25,1.366 -0.48,1.345 -0.565,1.315 -0.600,1.25 -0.620,1.150 -0.612,1.108 -0.570,1.090 -0.423,1.062 -0.181,1.039", true,
+        "0,1.014 0.181,1.019 0.350,1.034 0.480,1.056 0.560,1.077 0.588,1.120 0.582,1.21 0.552,1.305 0.48,1.345 0.25,1.366 0,1.374 " +
+            "-0.25,1.366 -0.48,1.345 -0.552,1.305 -0.582,1.21 -0.588,1.120 -0.560,1.077 -0.480,1.056 -0.350,1.034 -0.181,1.019", true,
     )
     private val BACK_GLASS = curve(
-        "0,1.065 0.10,1.065 0.345,1.076 0.450,1.098 0.520,1.155 0.545,1.215 0.540,1.250 0.500,1.288 0.40,1.306 0,1.316 " +
-            "-0.40,1.306 -0.500,1.288 -0.540,1.250 -0.545,1.215 -0.520,1.155 -0.450,1.098 -0.345,1.076 -0.10,1.065", true,
+        "0,1.047 0.10,1.047 0.325,1.060 0.430,1.082 0.496,1.135 0.518,1.200 0.514,1.245 0.480,1.286 0.39,1.306 0,1.316 " +
+            "-0.39,1.306 -0.480,1.286 -0.514,1.245 -0.518,1.200 -0.496,1.135 -0.430,1.082 -0.325,1.060 -0.10,1.047", true,
     )
 
     private fun Part.glazing() {
@@ -299,8 +315,8 @@ object Ayla {
         area(From.REAR, BACK, 0, PIANO)
         area(From.REAR, BACK_GLASS, 1, GLASS)
         strip(From.REAR, stroke(whole(AylaOutlines.REAR_CHROME, From.REAR, closed = false), 0.013), 2, CHROME)
-        line(From.REAR, 0.022, 4, TRIM, "0.091,0.955 0.060,1.008 0.019,1.050 -0.065,1.072 -0.385,1.100", taper = 0.014)
-        area(From.REAR, ellipse(0.091, 0.955, 0.024), 5, TRIM)
+        line(From.REAR, 0.022, 4, TRIM, "0.100,0.940 0.060,1.004 0.028,1.035 -0.054,1.057 -0.356,1.082", taper = 0.014)
+        area(From.REAR, ellipse(0.100, 0.940, 0.024), 5, TRIM)
         for (i in -1..1) line(From.REAR, 0.0025, 2, GAP, "-0.46,${1.20 + 0.05 * i} 0.46,${1.20 + 0.05 * i}")
     }
 
@@ -352,7 +368,7 @@ object Ayla {
     /** A flat board in front of the body. */
     private fun Part.plate(from: From, z: Double) {
         val out = if (from === From.FRONT) -1.0 else 1.0
-        val q = if (from === From.FRONT) 0.036 else 3.662
+        val q = if (from === From.FRONT) 0.036 else 3.676
         fun box(u0: Double, v0: Double, u1: Double, v1: Double, lift: Double, m: AylaMaterial) {
             val n = V3(0.0, out, 0.0)
             fun corner(u: Double, v: Double) = vertex(V3(u, q + out * lift, z + v), n, m.ordinal)
@@ -373,27 +389,32 @@ object Ayla {
     private fun Part.rear() {
         // Tail gate.
         strip(From.REAR, stroke(GATE, 0.0065), 0, GAP)
-        both { line(From.RIGHT, 0.006, 0, GAP, "3.185,1.425 3.33,1.31 3.42,1.20 3.500,1.07") }
+        val edge = From.corner(rear = true, deg = 36.0, down = 6.0)
+        both { strip(edge, stroke(flat("0.575,3.200,1.425 0.605,3.300,1.330 0.632,3.390,1.220 0.647,3.455,1.120 0.652,3.505,1.045", edge, false), 0.0055), 0, GAP) }
         // The maker's badge: a slanted D in an oval ring.
-        strip(From.REAR, ring(0.0, 0.900, 0.058, 0.0375, 0.008), 2, CHROME)
-        for (t in listOf(AylaOutlines.D_TOP, AylaOutlines.D_BOTTOM, AylaOutlines.D_BLADE)) area(From.REAR, flat(t), 2, CHROME)
-        area(From.REAR, ellipse(0.0, 0.780, 0.013), 1, CHROME)
-        area(From.REAR, ellipse(0.0, 0.780, 0.007), 2, PIANO)
-        letters(0.325, 0.751, 0.034, "AYLA")
-        letters(0.383, 0.717, 0.020, "1.2")
-        area(From.REAR, curve("0.440,0.715* 0.490,0.715* 0.490,0.740* 0.440,0.740*", true), 1, CHROME)
-        letters(0.457, 0.719, 0.017, "R", PIANO)
-        letters(-0.480, 0.760, 0.022, "ASTRA")
-        area(From.REAR, curve("-0.482,0.730* -0.364,0.730* -0.364,0.752* -0.482,0.752*", true), 1, CHROME)
-        letters(-0.470, 0.734, 0.013, "DAIHATSU", PIANO)
+        strip(From.REAR, ring(0.0, 0.893, 0.058, 0.0375, 0.008), 2, SILVER)
+        for (t in listOf(AylaOutlines.D_TOP, AylaOutlines.D_BOTTOM, AylaOutlines.D_BLADE)) area(From.REAR, flat(t), 2, SILVER)
+        area(From.REAR, ellipse(0.0, 0.771, 0.013), 1, CHROME)
+        area(From.REAR, ellipse(0.0, 0.771, 0.007), 2, PIANO)
+        letters(0.318, 0.742, 0.034, "AYLA")
+        letters(0.371, 0.707, 0.021, "1.2")
+        area(From.REAR, curve("0.428,0.705* 0.479,0.705* 0.479,0.730* 0.428,0.730*", true), 1, SILVER)
+        letters(0.445, 0.709, 0.017, "R", PIANO)
+        letters(-0.476, 0.750, 0.022, "ASTRA")
+        area(From.REAR, curve("-0.477,0.719* -0.358,0.719* -0.358,0.742* -0.477,0.742*", true), 1, SILVER)
+        letters(-0.466, 0.724, 0.013, "DAIHATSU", PIANO)
 
         // Bumper.
         area(From.REAR, NUMBER, 0, TRIM)
         plate(From.REAR, 0.449)
-        both { area(From.REAR, ellipse(0.275, 0.562, 0.011), 1, PIANO) }
+        both { area(From.REAR, ellipse(0.275, 0.553, 0.011), 1, PIANO) }
         both {
-            area(From.REAR, flat(AylaOutlines.VENT_TOP, From.REAR), 0, PIANO)
-            area(From.REAR, flat(AylaOutlines.VENT_LOW, From.REAR), 0, PIANO)
+            // The two arms and what joins them, each on its own: cutting the whole shape into cells leaves slivers.
+            for (t in listOf(
+                "0.680,0.516* 0.491,0.515* 0.509,0.481* 0.649,0.485* 0.683,0.480*",
+                "0.680,0.516* 0.640,0.515* 0.640,0.4848* 0.649,0.485 0.665,0.476 0.668,0.437 0.661,0.4193 0.645,0.4137 0.640,0.4134* 0.640,0.374* 0.662,0.377 0.678,0.391 0.683,0.426 0.683,0.477",
+                "0.676,0.400* 0.645,0.4137* 0.552,0.4083* 0.578,0.364* 0.662,0.377*",
+            )) area(From.REAR, curve(t, true), 1, TRIM)
             area(From.REAR, flat(AylaOutlines.REFLECTOR, From.REAR), 1, TAIL_RED)
         }
         // High brake light in the edge of the spoiler.
@@ -409,20 +430,23 @@ object Ayla {
             IntArray(n) { i ->
                 val a = 2 * PI * i / n
                 val d = V3(cos(a), 0.0, sin(a))
-                vertex(V3(0.47 + r * d.x, q, 0.245 + r * d.z), if (m == CHROME) d else V3(0.0, 1.0, 0.0), m.ordinal, if (m == CHROME) 0.6 else 0.3)
+                vertex(V3(0.435 + r * d.x, q, 0.228 + r * d.z), if (m == CHROME) d else V3(0.0, 1.0, 0.0), m.ordinal, if (m == CHROME) 0.6 else 0.3)
             }
         }
         for (k in 0 until rows.size - 1) for (i in 0 until n) quad(ids[k][i], ids[k][(i + 1) % n], ids[k + 1][(i + 1) % n], ids[k + 1][i])
     }
 
+    /** Badges facing backwards: real chrome would mirror the dark road there and be lost on the paint. */
+    private val SILVER = LAMP_REFLECTOR
+
     /** Badge letters made of strokes; [u] is the left end as seen from behind, where x grows to the right. */
-    private fun Part.letters(u: Double, z: Double, h: Double, text: String, m: AylaMaterial = CHROME) {
+    private fun Part.letters(u: Double, z: Double, h: Double, text: String, m: AylaMaterial = SILVER) {
         var at = u
         for (c in text) {
             val (width, strokes) = LETTERS.getValue(c)
             for (s in strokes.split(";")) {
                 val p = curve(s, false).map { Point(at + (it.u + 0.18 * it.v) * h, z + it.v * h) }
-                strip(From.REAR, stroke(p, h * 0.17), if (m == CHROME) 2 else 3, m)
+                strip(From.REAR, stroke(p, h * 0.17), if (m == SILVER) 2 else 3, m)
             }
             at += (width + 0.32) * h
         }
@@ -464,7 +488,6 @@ object Ayla {
         both { line(From.RIGHT, 0.004, 0, GAP, "1.10,0.279 2.83,0.279") }
         // Front bumper and wing.
         both { line(From.RIGHT, 0.0055, 0, GAP, "0.364,0.718 0.435,0.679 0.500,0.612 0.523,0.575") }
-        both { line(From.RIGHT, 0.0055, 0, GAP, "3.470,0.842 3.500,0.74 3.505,0.66 3.490,0.59 3.465,0.54") }
         both { line(From.RIGHT, 0.004, 0, GAP, "0.290,0.362 0.392,0.362") }
         for ((q, z) in HANDLES) both { strip(From.RIGHT, panel(q - 0.080, z - 0.032, q + 0.080, z + 0.030, 0.020, 0.08).let { stroke(it + it.first(), 0.0035) }, 1, GAP) }
         // Fuel flap, on the left only.
@@ -517,9 +540,6 @@ object Ayla {
 
     private fun Part.tailLamps() = both {
         val c = From.corner(rear = true, deg = 36.0, down = 6.0)
-        // Measured on a surface that was a little too far forward.
-        fun flat(text: String, from: From, closed: Boolean = true) =
-            spots(text).let { s -> through(s.at.map { p -> V3(p.x, p.y + 0.040, p.z).let { Point(from.u(it), from.v(it)) } }, s.sharp, closed) }
         fun lens(text: String, level: Int, m: AylaMaterial) = area(c, flat(text, c), level, m)
         // On the body the tall outer half, with a light guide in the shape of an L; below it the clear part.
         lens(AylaOutlines.TAIL_OUTER, 0, TAIL_DARK)
@@ -528,12 +548,12 @@ object Ayla {
         lens(AylaOutlines.TAIL_L, 2, TAIL_GLOW)
         lens(AylaOutlines.TAIL_CLEAR, 0, REVERSE)
         lens(AylaOutlines.TAIL_CLEAR_AMBER, 1, INDICATOR_RIGHT)
-        for (k in 0..4) strip(From.REAR, stroke(listOf(Point(0.545 + 0.024 * k, 0.738 + 0.004 * k), Point(0.545 + 0.024 * k, 0.812)), 0.0022), 2, LAMP_REFLECTOR)
+        for (k in 0..4) strip(From.REAR, stroke(listOf(Point(0.540 + 0.024 * k, 0.742 + 0.006 * k), Point(0.540 + 0.024 * k, 0.808)), 0.0022), 2, LAMP_REFLECTOR)
         // On the tail gate the pointed inner half.
         lens(AylaOutlines.TAIL_INNER, 0, TAIL_DARK)
         lens(AylaOutlines.TAIL_INNER_RED, 1, TAIL_RED)
         strip(c, stroke(flat(AylaOutlines.TAIL_INNER_MARK, c, false), 0.006), 1, TAIL_RED)
-        strip(c, stroke(flat(AylaOutlines.TAIL_SEAM, c, false), 0.005), 3, GAP)
+        strip(c, stroke(flat(AylaOutlines.TAIL_SEAM, c, false), 0.006), 7, GAP)
     }
 
     // ---- wheels ---------------------------------------------------------------------------------------------------------
