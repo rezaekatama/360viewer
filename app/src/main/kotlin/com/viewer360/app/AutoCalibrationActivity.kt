@@ -124,6 +124,7 @@ class AutoCalibrationActivity : ToolActivity() {
 
     private fun enter(p: Phase) {
         phase = p
+        (view.source as? DemoDriveSource)?.paused = p == Phase.SOLVING
         drive.setText(if (p == Phase.RECORDING) R.string.cancel else if (p == Phase.RESULT) R.string.auto_again else R.string.auto_drive)
         drive.isEnabled = p != Phase.SOLVING
         // Without an earlier calibration a parked car does not show enough.

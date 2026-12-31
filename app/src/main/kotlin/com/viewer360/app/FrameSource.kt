@@ -13,6 +13,7 @@ import android.hardware.camera2.CameraManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import com.viewer360.core.CameraRig
@@ -208,6 +209,10 @@ class DemoFrameSource(private val rig: CameraRig, private val grid: GridLayout, 
 
 /** A generated drive with crookedly mounted cameras, to try the calibration without mats. */
 class DemoDriveSource(car: CarDimensions, private val grid: GridLayout) : FrameSource {
+    /** Leaves the processor to the calibration while that is calculating. */
+    @Volatile
+    var paused = false
+
     private val scene: SyntheticScene
     private var surface: Surface? = null
     private var thread: Thread? = null
@@ -228,6 +233,7 @@ class DemoDriveSource(car: CarDimensions, private val grid: GridLayout) : FrameS
         thread = Thread({
             val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
             var travelled = 0.0
+            var last = SystemClock.uptimeMillis()
             while (!Thread.currentThread().isInterrupted && s.isValid) {
                 val pixels = scene.renderGrid(WIDTH, HEIGHT, grid, CarPose(0.0, travelled - TRACK / 2))
                 try {
@@ -235,7 +241,7 @@ class DemoDriveSource(car: CarDimensions, private val grid: GridLayout) : FrameS
                     bitmap.setPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
                     canvas.drawBitmap(bitmap, 0f, 0f, null)
                     s.unlockCanvasAndPost(canvas)
-                    Thread.sleep(30)
+                    do Thread.sleep(30) while (paused)
                 } catch (e: InterruptedException) {
                     return@Thread
                 } catch (e: IllegalArgumentException) {
@@ -243,7 +249,10 @@ class DemoDriveSource(car: CarDimensions, private val grid: GridLayout) : FrameS
                 } catch (e: IllegalStateException) {
                     return@Thread
                 }
-                travelled = (travelled + 0.1) % TRACK
+                val now = SystemClock.uptimeMillis()
+                // Slow devices see the car crawl instead of jump.
+                travelled = (travelled + minOf(SPEED * (now - last) / 1000, LONGEST_STEP)) % TRACK
+                last = now
             }
         }, "demo-drive").also { it.start() }
     }
@@ -262,5 +271,9 @@ class DemoDriveSource(car: CarDimensions, private val grid: GridLayout) : FrameS
 
         /** Free road in the generated car park, in metres. */
         const val TRACK = 4.6
+
+        /** Metres per second. */
+        const val SPEED = 0.8
+        const val LONGEST_STEP = 0.18
     }
 }

@@ -1,5 +1,6 @@
 package com.viewer360.core
 
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.stream.Collectors
 import kotlin.math.abs
 import kotlin.math.cos
@@ -64,7 +65,7 @@ internal fun <T, R> List<T>.parallelMap(f: (T) -> R): List<R> = parallelStream()
  *
  * With pictures of a standing car only the second half is possible. It needs a reasonable [start].
  */
-class AutoCalibrator(private val start: CameraRig, private val progress: (Double) -> Unit = {}) {
+class AutoCalibrator(private val start: CameraRig, /** From 0 to 1, called on several threads. */ private val progress: (Double) -> Unit = {}) {
     /** Position of the same road point in two pictures, in full-size pixels. */
     private class Match(val camA: Int, val frameA: Int, val ax: Double, val ay: Double, val camB: Int, val frameB: Int, val bx: Double, val by: Double)
 
@@ -79,9 +80,12 @@ class AutoCalibrator(private val start: CameraRig, private val progress: (Double
         val driving = frames.size >= MIN_FRAMES
         var state: State
         if (driving) {
-            state = State(ids.map { start[it] }, frames.map { CarPose() })
+            progress(0.05)
+            val done = AtomicInteger()
+            // The cameras are worked on at the same time, each trying several mountings.
+            val step = { progress(0.05 + 0.35 * done.incrementAndGet() / (ids.size * MOUNTINGS.size)) }
             val perCamera = ids.indices.toList().parallelMap { c ->
-                solveAlone(c, tracks.filter { it.camA == c }, frames.size)
+                solveAlone(c, tracks.filter { it.camA == c }, frames.size, step)
             }
             if (perCamera.any { it == null }) return null
             state = State(ids.indices.map { perCamera[it]!!.cams[it] }, averagePoses(perCamera.map { it!!.poses }))
@@ -139,15 +143,14 @@ class AutoCalibrator(private val start: CameraRig, private val progress: (Double
         }.flatten()
     }
 
-    private fun solveAlone(c: Int, tracks: List<Match>, frames: Int): State? {
+    private fun solveAlone(c: Int, tracks: List<Match>, frames: Int, step: () -> Unit): State? {
         if (tracks.size < 30) return null
-        // Start from several mountings: judged by few iterations, the best is then followed to the end.
-        val starts = listOf(0.0, -14.0, 14.0).flatMap { p -> listOf(0.0, -10.0, 10.0).map { p to it } }
-        val rough = starts.map { (pitch, yaw) ->
+        // Judged by few iterations, the best start is then followed to the end.
+        val rough = MOUNTINGS.map { (pitch, yaw) ->
             val cams = ids.map { start[it] }.toMutableList()
             cams[c] = cams[c].copy(pitchDeg = cams[c].pitchDeg + pitch, yawDeg = cams[c].yawDeg + yaw)
             val poses = List(frames) { CarPose(0.0, it * 0.15, 0.0) }
-            optimise(State(cams, poses), tracks, WIDE, 12.0, 12, only = c)
+            optimise(State(cams, poses), tracks, WIDE, 12.0, 12, only = c).also { step() }
         }
         val best = rough.minBy { cost(it, tracks, WIDE, 6.0) }
         return optimise(optimise(best, tracks, WIDE, 6.0, 15, only = c), tracks, WIDE, 2.0, 20, only = c)
@@ -443,6 +446,9 @@ class AutoCalibrator(private val start: CameraRig, private val progress: (Double
         /** Fewer than this are treated as a standing car. */
         const val MIN_FRAMES = 6
         private const val MAX_ROUNDS = 6
+
+        /** Deviations from the assumed pitch and yaw to start from, in degrees. */
+        private val MOUNTINGS = listOf(0.0, -14.0, 14.0).flatMap { p -> listOf(0.0, -10.0, 10.0).map { p to it } }
         private val RADII = doubleArrayOf(0.50, 0.15, 0.06)
 
         /** Position x y z, yaw, pitch, roll, focal length, k1, centre x y. */
