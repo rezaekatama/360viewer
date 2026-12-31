@@ -1,7 +1,12 @@
 package com.viewer360.app
 
 import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.util.Log
 import android.view.View
@@ -17,6 +22,7 @@ import android.widget.Toast
 import com.viewer360.core.AutoCalibrationResult
 import com.viewer360.core.AutoCalibrator
 import com.viewer360.core.CalibrationData
+import com.viewer360.core.CalibrationPackage
 import com.viewer360.core.CameraRig
 import com.viewer360.core.DriveRecorder
 import com.viewer360.core.FrameSet
@@ -26,10 +32,20 @@ import com.viewer360.core.SceneBuilder
 import com.viewer360.core.SceneOptions
 import com.viewer360.core.Seam
 import com.viewer360.core.VehicleState
+import java.io.File
+import java.io.IOException
+import java.io.OutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Finds the cameras from the road itself: roll a few metres, or fine-tune while parked. No mats. */
+/**
+ * Finds the cameras from the road itself: roll a few metres, or fine-tune while parked. No mats.
+ *
+ * With [EXTRA_PACKAGE] it takes the same pictures, but stores them for a calculation elsewhere.
+ */
 class AutoCalibrationActivity : ToolActivity() {
     private enum class Phase { IDLE, RECORDING, SOLVING, RESULT }
 
@@ -53,7 +69,14 @@ class AutoCalibrationActivity : ToolActivity() {
     private var shown = CameraRig.nominal()
 
     private val worker = Executors.newSingleThreadExecutor()
-    private val busy = AtomicBoolean()
+
+    /** Only take pictures. */
+    private var packing = false
+    private val pictures by lazy { packageDir(this) }
+
+    /** What has been taken, and in which way. */
+    private var packed = emptyList<File>()
+    private var packedDriving = false
 
     /** Changes with every start and stop, so that late results of an abandoned run are recognised. */
     @Volatile
@@ -62,6 +85,7 @@ class AutoCalibrationActivity : ToolActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        packing = intent.getBooleanExtra(EXTRA_PACKAGE, false)
         data = app.prefs.calibration
         shown = currentRig()
         buildLayout()
@@ -104,7 +128,7 @@ class AutoCalibrationActivity : ToolActivity() {
             panel.addView(this, LinearLayout.LayoutParams(MATCH_PARENT, dp(50)).apply { setMargins(dp(2), dp(3), dp(2), dp(3)) })
         }
         drive = button(R.string.auto_drive) { if (phase == Phase.RECORDING) idle() else record() }
-        park = button(R.string.auto_park) { tune() }
+        park = button(if (packing) R.string.pack_park else R.string.auto_park) { tune() }
         measure = button(R.string.calib_measure) {
             measurementsDialog(data.car, null) { car, _ ->
                 data = data.fittedTo(car)
@@ -118,7 +142,7 @@ class AutoCalibrationActivity : ToolActivity() {
             compare.setText(if (shown === new) R.string.auto_compare else R.string.auto_compare_back)
             view.requestRender()
         }
-        save = button(R.string.save) { store() }.apply { isSelected = true }
+        save = button(if (packing) R.string.pack_save else R.string.save) { if (packing) choosePlace() else store() }.apply { isSelected = true }
         root.addView(ScrollView(this).apply { addView(panel) }, LinearLayout.LayoutParams(dp(250), MATCH_PARENT))
         setContentView(root)
     }
@@ -129,11 +153,11 @@ class AutoCalibrationActivity : ToolActivity() {
         drive.setText(if (p == Phase.RECORDING) R.string.cancel else if (p == Phase.RESULT) R.string.auto_again else R.string.auto_drive)
         drive.isEnabled = p != Phase.SOLVING
         // Without an earlier calibration a parked car does not show enough.
-        park.isEnabled = (p == Phase.IDLE || p == Phase.RESULT) && data.calibrated
+        park.isEnabled = (p == Phase.IDLE || p == Phase.RESULT) && (data.calibrated || packing)
         measure.isEnabled = p == Phase.IDLE
         for (b in listOf(drive, park, measure)) b.alpha = if (b.isEnabled) 1f else 0.4f
         val result = if (p == Phase.RESULT) View.VISIBLE else View.GONE
-        compare.visibility = result
+        compare.visibility = if (packing) View.GONE else result
         save.visibility = result
         progress.visibility = if (p == Phase.RECORDING || p == Phase.SOLVING) View.VISIBLE else View.INVISIBLE
     }
@@ -143,7 +167,10 @@ class AutoCalibrationActivity : ToolActivity() {
         view.grab = null
         found = null
         shown = currentRig()
-        hint.text = getString(if (demo) R.string.auto_intro_demo else R.string.auto_intro)
+        hint.text = when {
+            packing -> getString(R.string.pack_intro) + if (demo) "\n\n" + getString(R.string.pack_demo) else ""
+            else -> getString(if (demo) R.string.auto_intro_demo else R.string.auto_intro)
+        }
         enter(Phase.IDLE)
         view.requestRender()
     }
@@ -157,8 +184,15 @@ class AutoCalibrationActivity : ToolActivity() {
         // Not from the present calibration: a bad one could be the very reason for doing this.
         val rig = CameraRig.nominal(data.car)
         val recorder = DriveRecorder(rig)
-        capture(id) { set ->
+        val album = if (packing) Album() else null
+        capture(id) { rgb, w, h ->
+            val set = frames(rgb, w, h)
             val status = recorder.add(set)
+            if (recorder.last === set) {
+                // Back at one means that the recording has started over.
+                if (recorder.count == 1) album?.clear()
+                album?.add(rgb, w, h)
+            }
             val percent = (recorder.progress * 100).toInt()
             runOnUiThread {
                 if (id != run) return@runOnUiThread
@@ -167,7 +201,9 @@ class AutoCalibrationActivity : ToolActivity() {
                     DriveRecorder.Status.WAITING -> hint.setText(R.string.auto_go)
                     DriveRecorder.Status.RECORDING -> hint.setText(R.string.auto_recording)
                     DriveRecorder.Status.TOO_FAST -> hint.setText(R.string.auto_too_fast)
-                    DriveRecorder.Status.DONE -> solve(rig, recorder.frames)
+                    DriveRecorder.Status.DONE ->
+                        if (album == null) solve(rig, recorder.frames)
+                        else taken(if (recorder.backwards) album.files.reversed() else album.files.toList(), driving = true)
                 }
             }
             status != DriveRecorder.Status.DONE
@@ -179,25 +215,146 @@ class AutoCalibrationActivity : ToolActivity() {
         val id = ++run
         enter(Phase.RECORDING)
         val rig = data.rig
-        capture(id) { set ->
+        if (packing) {
+            hint.setText(R.string.exchange_busy)
+            progress.progress = 0
+            val album = Album()
+            capture(id) { rgb, w, h ->
+                album.add(rgb, w, h)
+                val more = album.files.size < PARKED
+                if (!more) runOnUiThread { if (id == run) taken(album.files.toList(), driving = false) }
+                more
+            }
+            return
+        }
+        capture(id) { rgb, w, h ->
+            val set = frames(rgb, w, h)
             runOnUiThread { if (id == run) solve(rig, listOf(set)) }
             false
         }
     }
 
-    /** Hands pictures to [use] on the worker thread, dropping those that arrive too early, until it returns false. */
-    private fun capture(id: Int, use: (FrameSet) -> Boolean) {
-        busy.set(false)
-        val grid = view.grid
+    /** In the size the calculation works with. */
+    private fun frames(rgb: IntArray, width: Int, height: Int): FrameSet {
+        val (small, w, h) = FrameSet.reduced(rgb, width, height, 1280)
+        return FrameSet.fromGrid(small, w, h, view.grid)
+    }
+
+    /** Hands pictures to [use] on the worker thread, one after the other, until it returns false. */
+    private fun capture(id: Int, use: (rgb: IntArray, width: Int, height: Int) -> Boolean) {
+        val busy = AtomicBoolean()
+        view.grabSize = if (packing) packageSize() else 1280 to 720
+        view.grabReady = { !busy.get() }
         view.grab = { rgb, w, h ->
             if (busy.compareAndSet(false, true)) worker.execute {
                 val more = try {
-                    id == run && use(FrameSet.fromGrid(rgb, w, h, grid))
+                    id == run && use(rgb, w, h)
                 } catch (e: OutOfMemoryError) {
-                    failed(id, e)
+                    failed(id, e, R.string.auto_memory)
+                    false
+                } catch (e: IOException) {
+                    failed(id, e, R.string.pack_disk)
                     false
                 }
                 if (more) busy.set(false)
+            }
+        }
+    }
+
+    /** As the camera delivers it, but not beyond what every graphics chip can handle. */
+    private fun packageSize() = if (demo) 1280 to 720 else app.prefs.pictureSize.let { if (it.first > 2560) 2560 to 1440 else it }
+
+    /** The pictures taken so far, as files. Used on the worker thread. */
+    private inner class Album {
+        val files = ArrayList<File>()
+
+        init {
+            pictures.deleteRecursively()
+        }
+
+        fun clear() {
+            files.forEach { it.delete() }
+            files.clear()
+        }
+
+        fun add(rgb: IntArray, width: Int, height: Int) {
+            if (!pictures.isDirectory && !pictures.mkdirs()) throw IOException("Cannot create $pictures")
+            for (i in rgb.indices) rgb[i] = rgb[i] or (0xff shl 24)
+            val bitmap = Bitmap.createBitmap(rgb, width, height, Bitmap.Config.ARGB_8888)
+            val file = File(pictures, "${files.size}.jpg")
+            file.outputStream().use { if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it)) throw IOException("Cannot write $file") }
+            bitmap.recycle()
+            files += file
+        }
+    }
+
+    private fun taken(files: List<File>, driving: Boolean) {
+        view.grab = null
+        packed = files
+        packedDriving = driving
+        enter(Phase.RESULT)
+        hint.text = getString(R.string.pack_taken, files.size)
+        choosePlace()
+    }
+
+    private fun choosePlace() {
+        val name = "360viewer-kalibrasi-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.ROOT).format(Date()) + ".zip"
+        val places = ArrayList<Pair<String, () -> Unit>>()
+        places += getString(R.string.pack_pick) to {
+            try {
+                @Suppress("DEPRECATION") // the replacement needs AndroidX
+                startActivityForResult(
+                    Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip").putExtra(Intent.EXTRA_TITLE, name),
+                    REQUEST_PLACE,
+                )
+            } catch (e: ActivityNotFoundException) {
+                hint.setText(R.string.exchange_no_chooser)
+            }
+        }
+        getExternalFilesDir("paket")?.let { dir ->
+            val file = File(dir, name)
+            places += getString(R.string.exchange_own, dir.path) to { write(file.path) { file.outputStream() } }
+        }
+        AlertDialog.Builder(this).setTitle(R.string.pack_save).setItems(places.map { it.first }.toTypedArray()) { _, i -> places[i].second() }
+            .setNegativeButton(R.string.cancel, null).show()
+    }
+
+    @Deprecated("The replacement needs AndroidX")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, result: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, result)
+        val uri: Uri = result?.data ?: return
+        if (requestCode != REQUEST_PLACE || resultCode != RESULT_OK) return
+        if (packed.isEmpty()) {
+            // Android has ended the app behind the file chooser.
+            hint.setText(R.string.pack_lost)
+            return
+        }
+        write(contentResolver.fileName(uri)) {
+            contentResolver.openOutputStream(uri, "w") ?: throw IOException("Cannot write $uri")
+        }
+    }
+
+    private fun write(name: String, open: () -> OutputStream) {
+        val content = CalibrationPackage(data, view.grid, packedDriving, demo)
+        val files = packed
+        val id = run
+        save.isEnabled = false
+        hint.setText(R.string.exchange_busy)
+        worker.execute {
+            val problem = try {
+                content.write(open(), files)
+                null
+            } catch (e: IOException) {
+                e
+            } catch (e: SecurityException) {
+                e
+            }
+            if (problem != null) Log.w(TAG, "Package not written", problem)
+            runOnUiThread {
+                if (id != run || isDestroyed) return@runOnUiThread
+                save.isEnabled = true
+                hint.text = if (problem == null) getString(R.string.pack_done, name) else getString(R.string.exchange_failed, problem.message ?: problem.javaClass.simpleName)
             }
         }
     }
@@ -212,19 +369,19 @@ class AutoCalibrationActivity : ToolActivity() {
             val result = try {
                 AutoCalibrator(rig) { p -> runOnUiThread { if (id == run) progress.progress = (p * 100).toInt() } }.solve(frames)
             } catch (e: OutOfMemoryError) {
-                failed(id, e)
+                failed(id, e, R.string.auto_memory)
                 return@execute
             }
             runOnUiThread { if (id == run && !isDestroyed) present(result) }
         }
     }
 
-    private fun failed(id: Int, e: Throwable) {
-        Log.e(TAG, "Calibration ran out of memory", e)
+    private fun failed(id: Int, e: Throwable, message: Int) {
+        Log.e(TAG, "Calibration failed", e)
         runOnUiThread {
             if (id != run || isDestroyed) return@runOnUiThread
             idle()
-            hint.setText(R.string.auto_memory)
+            hint.setText(message)
         }
     }
 
@@ -294,7 +451,21 @@ class AutoCalibrationActivity : ToolActivity() {
 
     override fun onDestroy() {
         run++
-        worker.shutdownNow()
+        // Pictures of the surroundings are not left lying around.
+        if (packing && isFinishing) worker.execute { pictures.deleteRecursively() }
+        worker.shutdown()
         super.onDestroy()
+    }
+
+    companion object {
+        const val EXTRA_PACKAGE = "package"
+
+        /** Where the pictures wait until they are saved. */
+        fun packageDir(context: Context) = File(context.cacheDir, "package")
+
+        private const val REQUEST_PLACE = 81
+
+        /** Several pictures of the same view help against noise. */
+        private const val PARKED = 3
     }
 }

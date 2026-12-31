@@ -24,6 +24,12 @@ class DriveRecorder(private val rig: CameraRig, private val target: Int = 18) {
     val count get() = recorded.size
     val progress get() = recorded.size.toDouble() / target
 
+    /** The picture that was kept last. */
+    val last: FrameSet? get() = recorded.lastOrNull()?.set
+
+    /** Whether the car is reversing, so that the pictures come in the opposite order. */
+    val backwards get() = forward < 0
+
     /** In the order of forward motion, also when the car was reversing. */
     val frames: List<FrameSet> get() = recorded.map { it.set }.let { if (forward < 0) it.reversed() else it }
 

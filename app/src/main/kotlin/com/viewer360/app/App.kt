@@ -22,6 +22,8 @@ class App : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Left behind if Android ended the app while they were waiting to be saved.
+        Thread { AutoCalibrationActivity.packageDir(this).deleteRecursively() }.start()
         prefs = Prefs(this)
         prefs.adoptAylaSize()
         signals = VehicleSignals(this, prefs)

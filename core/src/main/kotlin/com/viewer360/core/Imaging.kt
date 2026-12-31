@@ -41,6 +41,23 @@ class FrameSet(val images: Map<CameraId, GrayImage>) {
     operator fun get(id: CameraId) = images.getValue(id)
 
     companion object {
+        /** The packed RGB picture at half its size, or at a quarter and so on until it is no wider than [most]. */
+        fun reduced(rgb: IntArray, width: Int, height: Int, most: Int): Triple<IntArray, Int, Int> {
+            if (width <= most) return Triple(rgb, width, height)
+            val w = width / 2
+            val h = height / 2
+            val out = IntArray(w * h) { i ->
+                val s = i / w * 2 * width + i % w * 2
+                val a = rgb[s]
+                val b = rgb[s + 1]
+                val c = rgb[s + width]
+                val d = rgb[s + width + 1]
+                fun mean(shift: Int) = ((a shr shift and 255) + (b shr shift and 255) + (c shr shift and 255) + (d shr shift and 255) + 2) / 4 shl shift
+                mean(16) or mean(8) or mean(0)
+            }
+            return reduced(out, w, h, most)
+        }
+
         /** Splits a combined picture, given as packed RGB, into the cameras. */
         fun fromGrid(rgb: IntArray, width: Int, height: Int, layout: GridLayout, wanted: Collection<CameraId> = CameraId.entries): FrameSet {
             val w = width / 2

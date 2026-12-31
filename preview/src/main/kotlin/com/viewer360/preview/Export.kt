@@ -141,7 +141,7 @@ private fun image(scene: SyntheticScene, file: File, traffic: List<SyntheticScen
 }
 
 /** Collects scenes; meshes are stored once however many scenes show them. */
-private class Export(private val out: File) {
+internal class Export(private val out: File) {
     private val scenes = JSONArray()
     private val meshes = JSONArray()
     private val known = java.util.IdentityHashMap<Mesh, Int>()
@@ -165,11 +165,11 @@ private class Export(private val out: File) {
 
     private fun numbers(a: FloatArray?) = a?.let { v -> JSONArray(v.map { it.toDouble() }) } ?: JSONObject.NULL
 
-    fun add(name: String, picture: String, w: Int, h: Int, panes: List<PaneScene>) {
+    fun add(name: String, picture: String, w: Int, h: Int, panes: List<PaneScene>, grid: GridLayout = GridLayout()) {
         val shown = panes.map { p ->
             val draws = p.draws.map { d ->
                 JSONObject().put("mesh", index(d.mesh)).put("m", numbers(d.transform)).put("blend", d.blend.name).put("eye", numbers(d.eye))
-                    .put("depth", d.depth).put("cull", d.cull).put("quadrant", numbers(d.camera?.let(GridLayout()::uniform)))
+                    .put("depth", d.depth).put("cull", d.cull).put("quadrant", numbers(d.camera?.let(grid::uniform)))
             }
             JSONObject().put("rect", JSONArray(listOf(p.pane.x, p.pane.y, p.pane.width, p.pane.height))).put("draws", JSONArray(draws))
         }

@@ -188,8 +188,8 @@
     <string name="auto_compare_back">Lihat sesudah</string>
     <string name="auto_confirm_weak">Sambungan yang belum andal mungkin tidak pas. Tetap simpan?</string>
     <string name="auto_demo_result">Hasil demo, tidak bisa disimpan.</string>
-    <string name="import_title">Impor dari aplikasi 360 asli</string>
-    <string name="import_sum">Kalibrasi, tabel lensa, dan pengaturan; bisa juga dari USB</string>
+    <string name="import_title">Impor config</string>
+    <string name="import_sum">Dari aplikasi 360 asli, USB, atau hasil hitungan paket kalibrasi</string>
     <string name="export_title">Ekspor untuk aplikasi 360 asli</string>
     <string name="export_sum">Menulis kalibrasi dalam format aslinya</string>
     <string name="exchange_original">Folder aplikasi asli (%1$s)</string>
@@ -211,4 +211,18 @@
     <string name="import_only_settings">Aplikasi asli belum dikalibrasi. Ambil pengaturan buka otomatisnya saja?</string>
     <string name="import_ayla">Ukuran mobil dan posisi kamera disesuaikan ke ukuran asli Ayla 1.2 R (366 × 160 × 152 cm).</string>
     <string name="import_done">Berhasil diimpor</string>
+    <string name="pack_title">Ekspor paket kalibrasi</string>
+    <string name="pack_sum">Config dan gambar keempat kamera dalam satu berkas zip, untuk dihitung di luar head unit</string>
+    <string name="pack_intro">Gambar kamera disimpan apa adanya untuk dihitung di luar head unit.\n\nPaling bagus: “Mulai jalan”, lalu sekitar 4 meter sepelan orang berjalan di aspal atau paving yang rata, kering, dan terang. Harus ada yang mengawasi sekitar mobil.\n\n“Ambil saat parkir” cukup untuk merapikan kalibrasi yang sudah lumayan.\n\nSekitar mobil ikut terlihat di gambar, mungkin juga orang dan plat nomor.</string>
+    <string name="pack_demo">DEMO: gambarnya buatan, tidak berguna untuk mobil Anda.</string>
+    <string name="pack_park">Ambil saat parkir</string>
+    <string name="pack_save">Simpan paket</string>
+    <string name="pack_taken">%1$d gambar siap. Mobil boleh berhenti. Pilih tempat menyimpannya.</string>
+    <string name="pack_pick">Pilih tempat, misalnya di USB</string>
+    <string name="pack_done">Tersimpan: %1$s\n\nKirim berkas ini untuk dihitung. Hasilnya dipasang lewat Setelan → Impor config → Berkas zip.</string>
+    <string name="pack_disk">Gambar tidak bisa disimpan. Mungkin penyimpanan penuh.</string>
+    <string name="import_zip">Berkas zip, misalnya hasil hitungan paket kalibrasi</string>
+    <string name="pack_lost">Gambarnya hilang karena aplikasi ditutup Android. Silakan ambil lagi.</string>
+    <string name="import_exact">Hasil hitungan kalibrasi ditemukan di %1$s. Pakai?</string>
+    <string name="import_none">Tidak ada kalibrasi di %1$s. Paket kalibrasi harus dihitung dulu; yang diimpor adalah hasilnya.</string>
 </resources>

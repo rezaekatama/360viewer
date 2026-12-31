@@ -11,8 +11,10 @@ import android.net.Uri
 import android.os.Process
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
+import android.provider.OpenableColumns
 import android.util.Log
 import android.widget.Toast
+import com.viewer360.core.CalibrationPackage
 import com.viewer360.core.CameraId
 import com.viewer360.core.VendorConfig
 import com.viewer360.core.VendorConfigException
@@ -84,6 +86,25 @@ class PickedFolder(private val resolver: ContentResolver, private val tree: Uri)
             ?: throw IOException("Cannot create $file")
         (resolver.openOutputStream(uri, "wt") ?: throw IOException("Cannot write $file")).use { it.write(content) }
     }
+}
+
+/** The name people know a picked file by; its address may only hold a number. */
+fun ContentResolver.fileName(uri: Uri): String {
+    val name = try {
+        query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+    } catch (e: RuntimeException) {
+        // Whatever goes wrong in another app's file provider; the file itself may be fine.
+        null
+    }
+    return name ?: uri.lastPathSegment ?: uri.toString()
+}
+
+/** The configuration files out of a zip file, such as the result calculated from a calibration package. */
+class ZipFolder(resolver: ContentResolver, uri: Uri) : ConfigFolder {
+    private val files = (resolver.openInputStream(uri) ?: throw IOException("Cannot read $uri")).use(CalibrationPackage::readConfig)
+    override val name = resolver.fileName(uri)
+    override fun read(file: String) = files[file]
+    override fun write(file: String, content: ByteArray) = throw IOException("Read only")
 }
 
 /** What the original app, if it is installed on this device, lets us see. That takes the "system" flavor. */
@@ -176,6 +197,7 @@ class ConfigExchange(private val activity: Activity, private val onImported: () 
         if (!export && (OriginalApp.hasCalibration || OriginalApp.settings(activity) != null)) {
             places += activity.getString(R.string.import_installed) to ::importInstalled
         }
+        if (!export) places += activity.getString(R.string.import_zip) to ::pickZip
         places += activity.getString(R.string.exchange_pick) to ::pick
         // Reachable with adb even where the head unit has no file chooser.
         if (own != null) places += activity.getString(R.string.exchange_own, own.path) to { run(PlainFolder(own)) }
@@ -184,24 +206,33 @@ class ConfigExchange(private val activity: Activity, private val onImported: () 
             .setNegativeButton(R.string.cancel, null).show()
     }
 
-    private fun pick() {
+    private fun pick() = choose(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), if (exporting) REQUEST_EXPORT else REQUEST_IMPORT)
+
+    // Not only "application/zip": what a file from a USB drive is reported as differs.
+    private fun pickZip() = choose(Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), REQUEST_ZIP)
+
+    private fun choose(what: Intent, request: Int) {
         try {
             @Suppress("DEPRECATION") // the replacement needs AndroidX
-            activity.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), if (exporting) REQUEST_EXPORT else REQUEST_IMPORT)
+            activity.startActivityForResult(what, request)
         } catch (e: ActivityNotFoundException) {
             message(activity.getString(R.string.exchange_no_chooser))
         }
     }
 
     fun onActivityResult(request: Int, result: Int, intent: Intent?) {
-        if (request != REQUEST_EXPORT && request != REQUEST_IMPORT) return
+        if (request != REQUEST_EXPORT && request != REQUEST_IMPORT && request != REQUEST_ZIP) return
         val tree = intent?.data
         if (result != Activity.RESULT_OK || tree == null) return
+        if (request == REQUEST_ZIP) {
+            import { ZipFolder(activity.contentResolver, tree) }
+            return
+        }
         exporting = request == REQUEST_EXPORT
         run(PickedFolder(activity.contentResolver, tree))
     }
 
-    private fun run(folder: ConfigFolder) = if (exporting) export(folder) else import(folder)
+    private fun run(folder: ConfigFolder) = if (exporting) export(folder) else import { folder }
 
     /** Reads or writes in the background, then shows what came of it. */
     private fun <T> background(work: () -> T, done: (T) -> Unit) {
@@ -222,17 +253,26 @@ class ConfigExchange(private val activity: Activity, private val onImported: () 
     /** Everything the original app has on this head unit: calibration, lens tables and settings. */
     fun importInstalled() {
         val folder = PlainFolder(File(VendorConfig.FOLDER))
-        if (OriginalApp.hasCalibration) import(folder, OriginalApp.settings(activity)) else OriginalApp.settings(activity)?.let(::confirmSettings)
+        if (OriginalApp.hasCalibration) import(OriginalApp.settings(activity)) { folder } else OriginalApp.settings(activity)?.let(::confirmSettings)
     }
 
-    private fun import(folder: ConfigFolder, settings: VendorSettings? = null) = background({
-        VendorConfig.read(VendorConfig.FILES.mapNotNull { f -> folder.read(f)?.let { f to it } }.toMap()) { path -> lensTable(folder, path) }
-    }) { found ->
+    private fun import(settings: VendorSettings? = null, open: () -> ConfigFolder) = background({
+        val folder = open()
+        val files = (VendorConfig.FILES + CalibrationPackage.EXACT).mapNotNull { f -> folder.read(f)?.let { f to it } }.toMap()
+        if (VendorConfig.CALIBRATION !in files) throw IOException(activity.getString(R.string.import_none, folder.name))
+        val exact = CalibrationPackage.exact(files)
+        Triple(folder.name, exact, if (exact != null) null else VendorConfig.read(files) { path -> lensTable(folder, path) })
+    }) { (name, exact, found) ->
+        if (found == null) {
+            val calculated = exact ?: return@background
+            confirm(activity.getString(R.string.import_exact, name)) { app.prefs.calibration = app.prefs.sizedForModel(calculated) }
+            return@background
+        }
         val names = mapOf(
             CameraId.FRONT to R.string.nav_front, CameraId.REAR to R.string.nav_rear, CameraId.LEFT to R.string.nav_left, CameraId.RIGHT to R.string.nav_right,
         )
         val text = buildString {
-            append(activity.getString(R.string.import_found, folder.name)).append("\n\n")
+            append(activity.getString(R.string.import_found, name)).append("\n\n")
             for ((id, rms) in found.rmsPixels) append("${activity.getString(names.getValue(id))}: ${activity.getString(R.string.import_px, rms.coerceAtMost(999.0))}\n")
             append("\n").append(activity.getString(if (found.lensKnown) R.string.import_lens else R.string.import_no_lens))
             if (found.rmsPixels.values.any { it > VendorConfig.POOR_PIXELS }) append("\n").append(activity.getString(R.string.import_poor))
@@ -289,6 +329,7 @@ class ConfigExchange(private val activity: Activity, private val onImported: () 
     private companion object {
         const val REQUEST_IMPORT = 71
         const val REQUEST_EXPORT = 72
+        const val REQUEST_ZIP = 73
         const val BACKUP = ".bak"
     }
 }

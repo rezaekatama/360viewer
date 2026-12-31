@@ -27,3 +27,10 @@ tasks.register<JavaExec>("ayla") {
     mainClass.set("com.viewer360.preview.AylaKt")
     args(rootDir.resolve("core/src/main/resources/com/viewer360/core/ayla.bin"))
 }
+
+/** Calculates a calibration package exported by the app: -Pfile=package.zip -Pout=directory */
+tasks.register<JavaExec>("package") {
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.viewer360.preview.PackageKt")
+    args(rootDir.resolve((findProperty("file") ?: "package.zip").toString()), rootDir.resolve((findProperty("out") ?: "preview/out/package").toString()))
+}

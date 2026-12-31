@@ -56,6 +56,9 @@ class SettingsActivity : ToolActivity() {
                 link(R.string.calibration, R.string.calibration_sum) { startActivity(Intent(activity, CalibrationActivity::class.java)) }
                 link(R.string.import_title, R.string.import_sum) { exchange.start(export = false) }
                 link(R.string.export_title, R.string.export_sum) { exchange.start(export = true) }
+                link(R.string.pack_title, R.string.pack_sum) {
+                    startActivity(Intent(activity, AutoCalibrationActivity::class.java).putExtra(AutoCalibrationActivity.EXTRA_PACKAGE, true))
+                }
                 if (OriginalApp.canSwitch(activity)) {
                     original = add(SwitchPreference(activity), null, R.string.pref_replace) {
                         it.isPersistent = false

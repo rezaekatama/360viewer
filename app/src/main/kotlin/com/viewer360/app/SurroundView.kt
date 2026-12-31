@@ -55,6 +55,14 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
     @Volatile
     var grab: ((rgb: IntArray, width: Int, height: Int) -> Unit)? = null
 
+    /** Size of the picture for [grab]. Half the usual resolution is plenty for calibrating, and quick to read back. */
+    @Volatile
+    var grabSize = GRAB_SIZE
+
+    /** Asked before a picture for [grab] is read back, which is a waste of time while the last one is being worked on. */
+    @Volatile
+    var grabReady: () -> Boolean = { true }
+
     init {
         setEGLContextClientVersion(2)
         setEGLConfigChooser(::chooseConfig)
@@ -195,10 +203,11 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
             grab?.let {
                 val now = SystemClock.uptimeMillis()
                 // The timestamp stays 0 until the source has delivered something.
-                if (t.timestamp != grabbed && now - grabbedAt >= GRAB_INTERVAL_MS) {
+                if (t.timestamp != grabbed && now - grabbedAt >= GRAB_INTERVAL_MS && grabReady()) {
                     grabbed = t.timestamp
                     grabbedAt = now
-                    it(readPicture(), GRAB_WIDTH, GRAB_HEIGHT)
+                    val (w, h) = grabSize
+                    it(readPicture(w, h), w, h)
                 }
             }
             val panes = scene?.invoke(width, height) ?: return
@@ -214,7 +223,8 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
         private var grabbed = 0L
         private var grabbedAt = 0L
         private var frameBuffer = 0
-        private val pixels = ByteBuffer.allocateDirect(GRAB_WIDTH * GRAB_HEIGHT * 4).order(ByteOrder.nativeOrder())
+        private var frameTexture = 0
+        private var pixels = ByteBuffer.allocateDirect(0)
 
         /** Upside down in GL's eyes, so that the rows come out from top to bottom. */
         private val upright = Mesh(
@@ -223,30 +233,37 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
             shortArrayOf(0, 1, 2, 0, 2, 3),
         )
 
-        private fun createFrameBuffer(): Int {
+        private fun createFrameBuffer(w: Int, h: Int): Int {
             val id = IntArray(2)
             GLES20.glGenTextures(1, id, 0)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id[0])
-            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, GRAB_WIDTH, GRAB_HEIGHT, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, w, h, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
             GLES20.glGenFramebuffers(1, id, 1)
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, id[1])
             GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, id[0], 0)
             val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
             if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) Log.e(TAG, "Frame buffer incomplete: $status")
+            frameTexture = id[0]
+            pixels = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
             return id[1]
         }
 
-        private fun readPicture(): IntArray {
-            if (frameBuffer == 0) frameBuffer = createFrameBuffer()
+        private fun readPicture(w: Int, h: Int): IntArray {
+            if (frameBuffer != 0 && pixels.capacity() != w * h * 4) {
+                GLES20.glDeleteFramebuffers(1, intArrayOf(frameBuffer), 0)
+                GLES20.glDeleteTextures(1, intArrayOf(frameTexture), 0)
+                frameBuffer = 0
+            }
+            if (frameBuffer == 0) frameBuffer = createFrameBuffer(w, h)
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frameBuffer)
             GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
-            GLES20.glViewport(0, 0, GRAB_WIDTH, GRAB_HEIGHT)
+            GLES20.glViewport(0, 0, w, h)
             drawMesh(Draw(upright, Mat4.IDENTITY, Blend.NONE), floatArrayOf(0f, 0f, 1f, 1f))
             pixels.position(0)
-            GLES20.glReadPixels(0, 0, GRAB_WIDTH, GRAB_HEIGHT, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+            GLES20.glReadPixels(0, 0, w, h, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
-            val out = IntArray(GRAB_WIDTH * GRAB_HEIGHT)
+            val out = IntArray(w * h)
             val rgba = pixels.asIntBuffer()
             rgba.get(out)
             // Little endian: red is the lowest byte.
@@ -322,9 +339,7 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
     }
 
     private companion object {
-        /** Half the usual resolution: plenty for calibrating, and quick to read back. */
-        const val GRAB_WIDTH = 1280
-        const val GRAB_HEIGHT = 720
+        val GRAB_SIZE = 1280 to 720
         const val GRAB_INTERVAL_MS = 80L
     }
 }

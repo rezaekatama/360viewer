@@ -35,6 +35,7 @@ keempat kameranya. Tombol **Ukuran Ayla 1.2 R** di jendela Ukuran mengisi angkan
 - Terbuka sendiri saat mundur, sein, hazard, pintu terbuka, atau ada rintangan dekat (bisa diatur).
 - **Kalibrasi tanpa kain**: posisi keempat kamera dihitung dari tekstur jalan.
 - **Tukar config dengan aplikasi asli**: kalibrasi, tabel lensa, dan pengaturan lama bisa diimpor sekali tekan; hasil baru bisa diekspor.
+- **Paket kalibrasi**: gambar keempat kamera dan config dalam satu zip, untuk dihitung di komputer lalu diimpor lagi (lihat [Paket kalibrasi](#paket-kalibrasi)).
 - Perintah suara lewat broadcast yang sama dengan aplikasi asli.
 - Mode demo tanpa kamera.
 
@@ -130,15 +131,38 @@ kamera digeser bersama sampai gambarnya bertemu.
 
 Kalau tidak berhasil, *Kalibrasi dengan kain* (empat alas hitam di sudut mobil) masih tersedia.
 
+## Paket kalibrasi
+
+Kalibrasi juga bisa dihitung di luar head unit, misalnya kalau hasil *Kalibrasi tanpa kain* belum memuaskan.
+
+1. *Setelan → Ekspor paket kalibrasi*. Isi **Ukuran**, lalu tekan **Mulai jalan** dan maju sekitar 4 meter sepelan orang
+   berjalan, seperti pada kalibrasi tanpa kain. **Ambil saat parkir** cukup untuk merapikan kalibrasi yang sudah lumayan.
+2. Simpan paketnya ke USB. Isinya satu berkas zip: gambar asli keempat kamera, ukuran mobil, dan kalibrasi yang sekarang.
+3. Hitung di komputer:
+
+   ```sh
+   ./gradlew :preview:package -Pfile=paket.zip -Pout=hasil && node preview/render.js hasil
+   ```
+
+   Selisih tiap sambungan dicetak, dan `before.png`/`after.png` menunjukkan gambarnya sebelum dan sesudah.
+4. *Setelan → Impor config → Berkas zip*, pilih `360viewer-hasil.zip`.
+
+Sekitar mobil terlihat di gambarnya, mungkin juga orang dan plat nomor. Aplikasi tidak mengirimnya ke mana pun, dan salinan
+sementaranya dihapus saat layar itu ditutup.
+
+`360viewer.json` di hasilnya menyimpan angka persis. Berkas untuk aplikasi asli di sebelahnya dibulatkan ke piksel, sehingga
+sambungannya bisa bergeser sekitar 2 cm.
+
 ## Config aplikasi asli
 
 ### Impor
 
-*Setelan → Impor dari aplikasi 360 asli* memberi tiga pilihan sumber:
+*Setelan → Impor config* memberi beberapa pilihan sumber:
 
 | Sumber | Yang diambil |
 |---|---|
 | **Dari aplikasi asli di head unit ini** (perlu versi `system`) | kalibrasi dari `/bhd1/3603D`, tabel lensa dari `/system/etc/aw3603D/param`, dan pengaturan buka otomatis: sein, hazard, pintu, sensor parkir, batas kecepatan, jeda, arah garis setir |
+| Berkas zip | hasil hitungan paket kalibrasi (lihat di bawah), atau config aplikasi asli yang di-zip |
 | Folder pilihan, misalnya USB hasil menu *cadangkan* aplikasi asli | kalibrasi, dan tabel lensa kalau ada |
 | Folder aplikasi ini | sama; untuk head unit tanpa pemilih berkas, isi lewat `adb push` ke `/sdcard/Android/data/com.viewer360.app.system/files/3603D/` |
 
@@ -209,6 +233,7 @@ Belum terbukti di mobil:
 
 - terbuka sendiri saat mundur dan sein setelah menggantikan aplikasi asli, dan arah garis setir (bisa dibalik di setelan);
 - kecepatan hitungan kalibrasi di prosesor AC8257;
+- paket kalibrasi dengan gambar kamera sungguhan (di emulator, ekspor, hitungan, dan impornya sudah berjalan dengan gambar demo);
 - kalibrasi tanpa kain di aspal sungguhan;
 - deteksi blind spot: ketepatannya di jalan, dan kecepatan hitungannya di prosesor AC8257.
 

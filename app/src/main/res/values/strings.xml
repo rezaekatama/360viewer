@@ -188,8 +188,8 @@
     <string name="auto_compare_back">Show after</string>
     <string name="auto_confirm_weak">The seams marked as unreliable may be misaligned. Save anyway?</string>
     <string name="auto_demo_result">Demo result, cannot be saved.</string>
-    <string name="import_title">Import from the original 360 app</string>
-    <string name="import_sum">Calibration, lens tables and settings; also from USB</string>
+    <string name="import_title">Import settings</string>
+    <string name="import_sum">From the original 360 app, from USB, or the result of a calibration package</string>
     <string name="export_title">Export for the original 360 app</string>
     <string name="export_sum">Writes the calibration in the original format</string>
     <string name="exchange_original">Original app’s folder (%1$s)</string>
@@ -211,4 +211,18 @@
     <string name="import_only_settings">The original app is not calibrated. Take over its settings for opening automatically?</string>
     <string name="import_ayla">The car and the camera positions are adjusted to the real size of the Ayla 1.2 R (366 × 160 × 152 cm).</string>
     <string name="import_done">Imported</string>
+    <string name="pack_title">Export calibration package</string>
+    <string name="pack_sum">Settings and pictures of all four cameras in one zip file, to be calculated elsewhere</string>
+    <string name="pack_intro">Stores the camera pictures as they are, for a calculation outside the head unit.\n\nBest: “Start drive”, then about 4 metres at walking pace on level, dry and bright asphalt or paving. Somebody has to watch the surroundings of the car.\n\n“Take while parked” is enough to touch up a calibration that is roughly right.\n\nThe pictures show the surroundings of the car, possibly including people and number plates.</string>
+    <string name="pack_demo">DEMO: the pictures are generated and of no use for your car.</string>
+    <string name="pack_park">Take while parked</string>
+    <string name="pack_save">Save package</string>
+    <string name="pack_taken">%1$d pictures ready. The car may stop. Choose where to save them.</string>
+    <string name="pack_pick">Choose a place, for instance on USB</string>
+    <string name="pack_done">Saved: %1$s\n\nSend this file to have it calculated. The result goes in with Settings → Import → Zip file.</string>
+    <string name="pack_disk">The pictures could not be stored. The storage may be full.</string>
+    <string name="import_zip">Zip file, such as the result of a calibration package</string>
+    <string name="pack_lost">The pictures were lost because Android closed the app in the meantime. Please take them again.</string>
+    <string name="import_exact">Calculated calibration found in %1$s. Use it?</string>
+    <string name="import_none">%1$s holds no calibration. A calibration package has to be calculated first; import the result.</string>
 </resources>
