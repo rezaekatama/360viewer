@@ -36,22 +36,43 @@ class SyntheticScene(private val rig: CameraRig, private val mats: MatLayout? = 
     fun render(id: CameraId, width: Int, height: Int, pose: CarPose = CarPose()): IntArray {
         val cam = rig[id]
         val out = IntArray(width * height)
+        val rays = rays(id, width, height)
         IntStream.range(0, height).parallel().forEach { y ->
-            for (x in 0 until width) {
-                val d = cam.unproject((x + 0.5) / width * cam.imageWidth, (y + 0.5) / height * cam.imageHeight)
-                out[y * width + x] = trace(cam.position, d, pose)
+            for (i in y * width until (y + 1) * width) {
+                out[i] = trace(cam.position, V3(rays[3 * i].toDouble(), rays[3 * i + 1].toDouble(), rays[3 * i + 2].toDouble()), pose)
             }
         }
         return out
     }
 
+    private val directions = HashMap<CameraId, Pair<Int, FloatArray>>()
+
+    /** Viewing direction of every pixel. They stay the same while the car moves. */
+    @Synchronized
+    private fun rays(id: CameraId, width: Int, height: Int): FloatArray {
+        directions[id]?.let { (w, r) -> if (w == width && r.size == 3 * width * height) return r }
+        val cam = rig[id]
+        val r = FloatArray(3 * width * height)
+        IntStream.range(0, height).parallel().forEach { y ->
+            for (x in 0 until width) {
+                val d = cam.unproject((x + 0.5) / width * cam.imageWidth, (y + 0.5) / height * cam.imageHeight)
+                val i = 3 * (y * width + x)
+                r[i] = d.x.toFloat()
+                r[i + 1] = d.y.toFloat()
+                r[i + 2] = d.z.toFloat()
+            }
+        }
+        directions[id] = width to r
+        return r
+    }
+
     /** The combined picture, ARGB. */
-    fun renderGrid(width: Int, height: Int, layout: GridLayout = GridLayout()): IntArray {
+    fun renderGrid(width: Int, height: Int, layout: GridLayout = GridLayout(), pose: CarPose = CarPose()): IntArray {
         val w = width / 2
         val h = height / 2
         val out = IntArray(width * height)
         for (id in CameraId.entries) {
-            val part = render(id, w, h)
+            val part = render(id, w, h, pose)
             val q = layout.quadrants[id.ordinal]
             val flip = id in layout.mirrored
             for (y in 0 until h) for (x in 0 until w) {
@@ -73,15 +94,16 @@ class SyntheticScene(private val rig: CameraRig, private val mats: MatLayout? = 
     private fun trace(origin: V3, direction: V3, pose: CarPose): Int {
         var best = Double.MAX_VALUE
         var color = 0
-        hit(body, origin, direction)?.let { t ->
-            best = t
-            color = shade(body.color, faceLight(body, origin + direction * t))
+        val own = hit(body, origin, direction)
+        if (!own.isNaN()) {
+            best = own
+            color = shade(body.color, faceLight(body, origin + direction * own))
         }
         val o = pose.toWorld(origin)
         val d = pose.rotate(direction)
         for (b in boxes) {
-            val t = hit(b, o, d) ?: continue
-            if (t < best) {
+            val t = hit(b, o, d)
+            if (t < best) { // false for NaN
                 best = t
                 color = shade(b.color, faceLight(b, o + d * t))
             }
@@ -95,25 +117,30 @@ class SyntheticScene(private val rig: CameraRig, private val mats: MatLayout? = 
         return rgb(196 - 110 * k, 214 - 80 * k, 232 - 30 * k)
     }
 
-    private fun hit(b: Box, o: V3, d: V3): Double? {
+    /** Distance along the ray, NaN when it misses. Runs millions of times per picture, so nothing is allocated. */
+    private fun hit(b: Box, o: V3, d: V3): Double {
         var t0 = 0.0
         var t1 = Double.MAX_VALUE
         for (axis in 0..2) {
-            val (p, v, r) = when (axis) {
-                0 -> Triple(o.x, d.x, b.lo.x to b.hi.x)
-                1 -> Triple(o.y, d.y, b.lo.y to b.hi.y)
-                else -> Triple(o.z, d.z, b.lo.z to b.hi.z)
+            val p: Double
+            val v: Double
+            val lo: Double
+            val hi: Double
+            when (axis) {
+                0 -> { p = o.x; v = d.x; lo = b.lo.x; hi = b.hi.x }
+                1 -> { p = o.y; v = d.y; lo = b.lo.y; hi = b.hi.y }
+                else -> { p = o.z; v = d.z; lo = b.lo.z; hi = b.hi.z }
             }
             if (abs(v) < 1e-12) {
-                if (p < r.first || p > r.second) return null
+                if (p < lo || p > hi) return Double.NaN
                 continue
             }
-            val a = (r.first - p) / v
-            val c = (r.second - p) / v
+            val a = (lo - p) / v
+            val c = (hi - p) / v
             t0 = max(t0, min(a, c))
             t1 = min(t1, max(a, c))
         }
-        return if (t0 in 1e-6..t1) t0 else null
+        return if (t0 >= 1e-6 && t0 <= t1) t0 else Double.NaN
     }
 
     private fun faceLight(b: Box, p: V3): Double = when {

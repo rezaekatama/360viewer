@@ -20,9 +20,12 @@ import android.widget.Toast
 import com.viewer360.core.CameraId
 
 class SettingsActivity : ToolActivity() {
+    private lateinit var exchange: ConfigExchange
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         actionBar?.setDisplayHomeAsUpEnabled(true)
+        exchange = ConfigExchange(this)
         if (savedInstanceState == null) fragmentManager.beginTransaction().replace(android.R.id.content, Page()).commit()
     }
 
@@ -31,8 +34,14 @@ class SettingsActivity : ToolActivity() {
         return true
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        exchange.onActivityResult(requestCode, resultCode, data)
+    }
+
     class Page : PreferenceFragment(), SharedPreferences.OnSharedPreferenceChangeListener {
         private lateinit var overlay: Preference
+        private val exchange get() = (activity as SettingsActivity).exchange
 
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
@@ -41,7 +50,10 @@ class SettingsActivity : ToolActivity() {
             preferenceScreen = screen
 
             category(screen, R.string.cat_tools) {
-                link(R.string.calibration) { startActivity(Intent(activity, CalibrationActivity::class.java)) }
+                link(R.string.auto_calibration, R.string.auto_calibration_sum) { startActivity(Intent(activity, AutoCalibrationActivity::class.java)) }
+                link(R.string.calibration, R.string.calibration_sum) { startActivity(Intent(activity, CalibrationActivity::class.java)) }
+                link(R.string.import_title, R.string.import_sum) { exchange.start(export = false) }
+                link(R.string.export_title, R.string.export_sum) { exchange.start(export = true) }
                 link(R.string.diagnostics) { startActivity(Intent(activity, DiagnosticsActivity::class.java)) }
             }
             category(screen, R.string.cat_display) {
@@ -110,7 +122,8 @@ class SettingsActivity : ToolActivity() {
             return p
         }
 
-        private fun PreferenceCategory.link(title: Int, action: () -> Unit) = add(Preference(activity), null, title) {
+        private fun PreferenceCategory.link(title: Int, summary: Int = 0, action: () -> Unit) = add(Preference(activity), null, title) {
+            if (summary != 0) it.setSummary(summary)
             it.setOnPreferenceClickListener { action(); true }
         }
 

@@ -7,9 +7,12 @@ import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import com.viewer360.core.Blend
+import com.viewer360.core.Draw
 import com.viewer360.core.GridLayout
+import com.viewer360.core.Mat4
 import com.viewer360.core.Mesh
 import com.viewer360.core.PaneScene
 import com.viewer360.core.Shaders
@@ -40,6 +43,13 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
 
     @Volatile
     var grid = GridLayout()
+
+    /**
+     * While set, receives the combined picture as packed RGB, about ten times a second, on the GL thread.
+     * The array belongs to the receiver.
+     */
+    @Volatile
+    var grab: ((rgb: IntArray, width: Int, height: Int) -> Unit)? = null
 
     init {
         setEGLContextClientVersion(2)
@@ -118,7 +128,9 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
         private val meshes = HashMap<Mesh, GpuMesh>()
 
         override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
-            meshes.clear() // belonged to the previous context
+            // Both belonged to the previous context.
+            meshes.clear()
+            frameBuffer = 0
             textured = Program(Shaders.TEXTURED_VERTEX, Shaders.TEXTURED_FRAGMENT_EXTERNAL, listOf("aPosition" to 3, "aUv" to 2, "aWeight" to 1))
             colored = Program(Shaders.COLORED_VERTEX, Shaders.COLORED_FRAGMENT, listOf("aPosition" to 3, "aColor" to 4))
             quadrant = GLES20.glGetUniformLocation(textured.id, "uQuadrant")
@@ -151,6 +163,15 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
             val t = input ?: return
             t.updateTexImage()
             t.getTransformMatrix(texMatrix)
+            grab?.let {
+                val now = SystemClock.uptimeMillis()
+                // The timestamp stays 0 until the source has delivered something.
+                if (t.timestamp != grabbed && now - grabbedAt >= GRAB_INTERVAL_MS) {
+                    grabbed = t.timestamp
+                    grabbedAt = now
+                    it(readPicture(), GRAB_WIDTH, GRAB_HEIGHT)
+                }
+            }
             val panes = scene?.invoke(width, height) ?: return
             GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
             for (p in panes) draw(p)
@@ -159,37 +180,82 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
             if (error != GLES20.GL_NO_ERROR) Log.w(TAG, "GL error $error")
         }
 
+        private var grabbed = 0L
+        private var grabbedAt = 0L
+        private var frameBuffer = 0
+        private val pixels = ByteBuffer.allocateDirect(GRAB_WIDTH * GRAB_HEIGHT * 4).order(ByteOrder.nativeOrder())
+
+        /** Upside down in GL's eyes, so that the rows come out from top to bottom. */
+        private val upright = Mesh(
+            VertexFormat.TEXTURED,
+            floatArrayOf(-1f, -1f, 0f, 0f, 0f, 1f, 1f, -1f, 0f, 1f, 0f, 1f, 1f, 1f, 0f, 1f, 1f, 1f, -1f, 1f, 0f, 0f, 1f, 1f),
+            shortArrayOf(0, 1, 2, 0, 2, 3),
+        )
+
+        private fun createFrameBuffer(): Int {
+            val id = IntArray(2)
+            GLES20.glGenTextures(1, id, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, id[0])
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D, 0, GLES20.GL_RGBA, GRAB_WIDTH, GRAB_HEIGHT, 0, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, null)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+            GLES20.glGenFramebuffers(1, id, 1)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, id[1])
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER, GLES20.GL_COLOR_ATTACHMENT0, GLES20.GL_TEXTURE_2D, id[0], 0)
+            val status = GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)
+            if (status != GLES20.GL_FRAMEBUFFER_COMPLETE) Log.e(TAG, "Frame buffer incomplete: $status")
+            return id[1]
+        }
+
+        private fun readPicture(): IntArray {
+            if (frameBuffer == 0) frameBuffer = createFrameBuffer()
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, frameBuffer)
+            GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+            GLES20.glViewport(0, 0, GRAB_WIDTH, GRAB_HEIGHT)
+            drawMesh(Draw(upright, Mat4.IDENTITY, Blend.NONE), floatArrayOf(0f, 0f, 1f, 1f))
+            pixels.position(0)
+            GLES20.glReadPixels(0, 0, GRAB_WIDTH, GRAB_HEIGHT, GLES20.GL_RGBA, GLES20.GL_UNSIGNED_BYTE, pixels)
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
+            val out = IntArray(GRAB_WIDTH * GRAB_HEIGHT)
+            val rgba = pixels.asIntBuffer()
+            rgba.get(out)
+            // Little endian: red is the lowest byte.
+            for (i in out.indices) out[i].let { c -> out[i] = (c and 255 shl 16) or (c and 0xff00) or (c shr 16 and 255) }
+            return out
+        }
+
         private fun draw(scene: PaneScene) {
             val p = scene.pane
             GLES20.glViewport(p.x, p.y, p.width, p.height)
             GLES20.glScissor(p.x, p.y, p.width, p.height)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-            for (d in scene.draws) {
-                if (d.mesh.isEmpty) continue
-                val program = if (d.mesh.format == VertexFormat.TEXTURED) textured else colored
-                GLES20.glUseProgram(program.id)
-                GLES20.glUniformMatrix4fv(program.transform, 1, false, d.transform, 0)
-                d.camera?.let {
-                    GLES20.glUniform4fv(quadrant, 1, grid.uniform(it), 0)
-                    GLES20.glUniformMatrix4fv(texMatrixLocation, 1, false, texMatrix, 0)
-                }
-                toggle(GLES20.GL_DEPTH_TEST, d.depth)
-                toggle(GLES20.GL_CULL_FACE, d.cull)
-                toggle(GLES20.GL_BLEND, d.blend != Blend.NONE)
-                if (d.blend == Blend.ADD) GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
-                else GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            for (d in scene.draws) if (!d.mesh.isEmpty) drawMesh(d, d.camera?.let(grid::uniform))
+        }
 
-                val m = meshes.getOrPut(d.mesh) { upload(d.mesh) }
-                m.lastFrame = frame
-                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, m.vertices)
-                GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, m.indices)
-                for ((location, size, offset) in program.layout) {
-                    GLES20.glEnableVertexAttribArray(location)
-                    GLES20.glVertexAttribPointer(location, size, GLES20.GL_FLOAT, false, program.stride, offset)
-                }
-                GLES20.glDrawElements(GLES20.GL_TRIANGLES, m.count, GLES20.GL_UNSIGNED_SHORT, 0)
-                for ((location, _, _) in program.layout) GLES20.glDisableVertexAttribArray(location)
+        /** [part] is the section of the combined picture to texture with, see the shader. */
+        private fun drawMesh(d: Draw, part: FloatArray?) {
+            val program = if (d.mesh.format == VertexFormat.TEXTURED) textured else colored
+            GLES20.glUseProgram(program.id)
+            GLES20.glUniformMatrix4fv(program.transform, 1, false, d.transform, 0)
+            part?.let {
+                GLES20.glUniform4fv(quadrant, 1, it, 0)
+                GLES20.glUniformMatrix4fv(texMatrixLocation, 1, false, texMatrix, 0)
             }
+            toggle(GLES20.GL_DEPTH_TEST, d.depth)
+            toggle(GLES20.GL_CULL_FACE, d.cull)
+            toggle(GLES20.GL_BLEND, d.blend != Blend.NONE)
+            if (d.blend == Blend.ADD) GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
+            else GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+
+            val m = meshes.getOrPut(d.mesh) { upload(d.mesh) }
+            m.lastFrame = frame
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, m.vertices)
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, m.indices)
+            for ((location, size, offset) in program.layout) {
+                GLES20.glEnableVertexAttribArray(location)
+                GLES20.glVertexAttribPointer(location, size, GLES20.GL_FLOAT, false, program.stride, offset)
+            }
+            GLES20.glDrawElements(GLES20.GL_TRIANGLES, m.count, GLES20.GL_UNSIGNED_SHORT, 0)
+            for ((location, _, _) in program.layout) GLES20.glDisableVertexAttribArray(location)
         }
 
         private fun toggle(cap: Int, on: Boolean) = if (on) GLES20.glEnable(cap) else GLES20.glDisable(cap)
@@ -217,5 +283,12 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
                 meshes.remove(e.key)
             }
         }
+    }
+
+    private companion object {
+        /** Half the usual resolution: plenty for calibrating, and quick to read back. */
+        const val GRAB_WIDTH = 1280
+        const val GRAB_HEIGHT = 720
+        const val GRAB_INTERVAL_MS = 80L
     }
 }

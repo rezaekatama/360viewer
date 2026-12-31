@@ -10,6 +10,8 @@ import com.viewer360.core.Rgba
 import com.viewer360.core.SceneOptions
 import com.viewer360.core.ScreenLayout
 import com.viewer360.core.TriggerSettings
+import com.viewer360.core.VendorSettings
+import com.viewer360.core.VendorView
 
 enum class GpioMode { AS_CONFIGURED, ALWAYS, NEVER }
 
@@ -72,6 +74,30 @@ class Prefs(context: Context) {
         get() = load(DRAFT)
         set(value) = raw.edit().putString(DRAFT, value?.toJson()).apply()
 
+    /** Whether the user has been asked about taking over the original app's calibration. */
+    var importOffered: Boolean
+        get() = raw.getBoolean(IMPORT_OFFERED, false)
+        set(value) = raw.edit().putBoolean(IMPORT_OFFERED, value).apply()
+
+    /** Takes over the settings the original app has in common with this one. */
+    fun adopt(view: VendorView) = raw.edit()
+        .putString(WHEEL_ANGLE, view.maxWheelAngle.coerceIn(11, 35).toString())
+        .putBoolean(RADAR, view.showRadar).apply()
+
+    fun adopt(settings: VendorSettings) = settings.triggers.let { t ->
+        raw.edit().putBoolean(ON_TURN, t.onTurn).putBoolean(ON_HAZARD, t.onHazard).putBoolean(ON_DOOR, t.onDoor)
+            .putString(RADAR_CM, t.radarCm.toString()).putString(TURN_SPEED, t.turnMaxSpeed.toString())
+            .putString(CLOSE_SPEED, t.closeAboveSpeed.toString())
+            .putString(REVERSE_HOLD, (t.reverseHoldMs / 1000).toString()).putString(TURN_HOLD, (t.turnHoldMs / 1000).toString())
+            .putBoolean(INVERT_STEERING, settings.invertSteering).apply()
+    }
+
+    /** The reverse of [adopt] for the view settings. */
+    fun describe(view: VendorView) {
+        view.maxWheelAngle = number(WHEEL_ANGLE, 35)
+        view.showRadar = raw.getBoolean(RADAR, true)
+    }
+
     private fun load(key: String): CalibrationData? {
         val text = raw.getString(key, null) ?: return null
         return try {
@@ -112,6 +138,7 @@ class Prefs(context: Context) {
         const val REVERSE_HOLD = "reverse_hold"
         const val TURN_HOLD = "turn_hold"
         private const val CALIBRATION = "calibration"
+        private const val IMPORT_OFFERED = "import_offered"
         private const val DRAFT = "calibration_draft"
 
         fun quadrantKey(id: CameraId) = "quadrant_${id.name}"

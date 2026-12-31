@@ -1,1 +1,155 @@
 # 360viewer
+
+Aplikasi kamera 360° untuk head unit Android mobil berbasis AC8257 (firmware HZBHD) yang memakai aplikasi
+`com.ivicar.avm`. Aplikasi ini ditulis ulang dari nol: protokol kendaraan dan format berkas aplikasi asli
+dipelajari lalu diimplementasikan sendiri. Tidak ada kode, gambar, pustaka, tabel lensa, atau lisensi dari
+aplikasi asli di repositori ini.
+
+> **Belum pernah dicoba di mobil sungguhan.** Yang sudah diuji ada di bagian [Status](#status).
+> Gambar di layar hanya alat bantu; tetap lihat spion dan sekitar mobil.
+
+| Sebelum kalibrasi | Sesudah kalibrasi tanpa kain |
+|---|---|
+| ![sebelum](docs/images/before.png) | ![sesudah](docs/images/after.png) |
+
+Gambar di atas berasal dari adegan buatan komputer dengan kamera yang sengaja dipasang miring.
+
+## Fitur
+
+- Tampilan dari atas digabung dengan kamera depan, belakang, kiri, kanan, lebar, atau 3D yang bisa diputar.
+- Garis lintasan mengikuti setir, tampilan sensor parkir, pintu, dan lampu sein.
+- Terbuka sendiri saat mundur, sein, hazard, pintu terbuka, atau ada rintangan dekat (bisa diatur).
+- **Kalibrasi tanpa kain**: posisi keempat kamera dihitung dari tekstur jalan.
+- **Tukar config dengan aplikasi asli**: kalibrasi, tabel lensa, dan pengaturan lama bisa diimpor sekali tekan; hasil baru bisa diekspor.
+- Perintah suara lewat broadcast yang sama dengan aplikasi asli.
+- Mode demo tanpa kamera.
+
+Tidak dibuat: perekam (DVR), foto dan video tabrakan, toko model mobil, pelat nomor, dan aktivasi.
+
+## Memasang
+
+Ada dua versi APK. Keduanya bisa dipasang berdampingan dengan aplikasi asli.
+
+| Versi | Kapan dipakai |
+|---|---|
+| `system` | Untuk head unit. Ditandatangani dengan kunci platform AOSP yang juga dipakai aplikasi asli, jadi mendapat hak sistem: kamera, sinyal mobil, dan folder config asli. |
+| `standalone` | Untuk HP/tablet, atau kalau versi `system` ditolak. Bisa dipakai untuk mode demo. |
+
+```sh
+adb install app-system-release.apk
+```
+
+Kalau muncul `INSTALL_FAILED_SHARED_USER_INCOMPATIBLE`, firmware Anda memakai kunci lain; pakai `standalone`.
+
+Kamera hanya bisa dipakai satu aplikasi. Nonaktifkan aplikasi asli selama memakai yang ini:
+
+```sh
+adb shell pm disable-user --user 0 com.ivicar.avm     # nonaktifkan
+adb shell pm enable com.ivicar.avm                    # kembalikan
+```
+
+Langkah pertama setelah terpasang:
+
+1. Buka aplikasinya, izinkan kamera. Kalau kalibrasi aplikasi asli ditemukan, Anda ditawari untuk memakainya.
+2. Cek apakah tombol Depan/Belakang/Kiri/Kanan menampilkan kamera yang benar. Kalau tertukar, atur di
+   *Pengaturan → Kamera*. Gambar yang terbalik seperti cermin juga diatur di situ.
+3. Lakukan kalibrasi (lihat di bawah).
+4. Di versi `standalone`, beri izin *tampil di atas aplikasi lain* supaya bisa terbuka sendiri saat mundur.
+
+*Pengaturan → Diagnosis* menampilkan sinyal yang diterima dan bisa menirukan sinyal mobil.
+
+## Kalibrasi tanpa kain
+
+*Pengaturan → Kalibrasi tanpa kain*
+
+1. Isi **Ukuran** dulu, terutama panjang dan lebar mobil serta tinggi keempat kamera dari tanah. Skala gambar
+   berasal dari tinggi kamera.
+2. Cari tempat kosong, rata, dan kering dengan tekstur yang terlihat: aspal, paving, kerikil. Lantai polos
+   atau mengilap tidak bisa dipakai. Bersihkan lensa.
+3. Tekan **Mulai jalan**, lalu maju (atau mundur) sekitar 4 meter sepelan orang berjalan. Pastikan ada yang
+   mengawasi sekitar mobil.
+4. Tunggu hitungannya selesai. Aplikasi menampilkan selisih di keempat sudut dan menandai sambungan yang belum
+   bisa diandalkan. Bandingkan sebelum/sesudah, lalu simpan.
+
+**Sempurnakan saat parkir** memperbaiki kalibrasi yang sudah ada tanpa menjalankan mobil. Ini cocok setelah
+impor dari aplikasi asli, atau kalau spion sedikit bergeser.
+
+Cara kerjanya: titik-titik jalan bergerak di gambar tergantung sudut kamera dan lensanya. Dari situ posisi
+tiap kamera dihitung. Setelah itu petak jalan yang sama dicari di dua kamera yang bersebelahan, dan semua
+kamera digeser bersama sampai gambarnya bertemu.
+
+Kalau tidak berhasil, *Kalibrasi dengan kain* (empat alas hitam di sudut mobil) masih tersedia.
+
+## Config aplikasi asli
+
+### Impor
+
+*Pengaturan → Impor dari aplikasi 360 asli* memberi tiga pilihan sumber:
+
+| Sumber | Yang diambil |
+|---|---|
+| **Dari aplikasi asli di head unit ini** (perlu versi `system`) | kalibrasi dari `/bhd1/3603D`, tabel lensa dari `/system/etc/aw3603D/param`, dan pengaturan buka otomatis: sein, hazard, pintu, sensor parkir, batas kecepatan, jeda, arah garis setir |
+| Folder pilihan, misalnya USB hasil menu *cadangkan* aplikasi asli | kalibrasi, dan tabel lensa kalau ada |
+| Folder aplikasi ini | sama; untuk head unit tanpa pemilih berkas, isi lewat `adb push` |
+
+Aplikasi asli harus tetap terpasang saat mengimpor; dinonaktifkan tidak apa-apa. Berkas APK-nya sendiri tidak berisi config,
+jadi tidak ada yang bisa diimpor dari situ.
+
+Sebelum dipakai, aplikasi menampilkan seberapa cocok titik-titik kalibrasinya. Kalau tabel lensa yang cocok tidak ada,
+lensanya diperkirakan; lanjutkan dengan *Sempurnakan saat parkir*.
+
+Berkas yang ditukar:
+
+| Berkas | Isi |
+|---|---|
+| `360CarCalibconfig` | ukuran mobil, posisi kamera, titik kalibrasi |
+| `360CarViewconfig` | hanya sudut roda maksimum dan tampilan radar; sisanya tidak diubah |
+| `0.brp` … `3.brp` | tabel lensa tiap kamera |
+
+### Ekspor
+
+- Berkas lama disimpan dengan akhiran `.bak`. Tutup aplikasi asli sebelum mengekspor dan jalankan
+  lagi sesudahnya; kalau tidak, ia bisa menimpa berkasnya.
+- Untuk mengembalikan config lama, hapus akhiran `.bak` dari berkasnya dan hapus keempat `.brp` hasil ekspor.
+
+## Membangun sendiri
+
+Perlu JDK 17+ dan Android SDK 34.
+
+```sh
+scripts/platform-key.sh                 # sekali saja, untuk versi "system"
+./gradlew :app:assembleRelease          # APK di app/build/outputs/apk
+./gradlew :core:test                    # tes
+./gradlew :preview:run --args="$PWD/preview/out" && node preview/render.js   # gambar pratinjau
+```
+
+| Modul | Isi |
+|---|---|
+| `core` | Kotlin murni: model kamera, kalibrasi, geometri, sinyal mobil, format config |
+| `app` | Aplikasi Android: kamera, OpenGL, layar, layanan latar belakang |
+| `preview` | Menjalankan perintah gambar yang sama di browser, tanpa perangkat Android |
+
+Mencoba sinyal lewat adb:
+
+```sh
+adb shell "am broadcast -a com.percherry.roundadas.LOOK_AROUND_360_CAN --es gear_box '{\"type\":\"gear_box\",\"mode\":\"R\"}'"
+adb shell am broadcast -a com.percherry.roundadas.LOOK_AROUND_360_CAN_SPEECH --ei car360cmd 59
+```
+
+## Status
+
+Sudah diuji di komputer:
+
+- Kalibrasi tanpa kain di adegan buatan: kamera miring sampai 9° dan lensa berbeda, sambungan yang tadinya
+  meleset lebih dari 2 m menjadi di bawah 3 cm. Aspal sungguhan, bayangan, dan hujan belum diuji.
+- Config: berkas hasil ekspor dibaca oleh kode mesin aplikasi asli yang dijalankan di emulator CPU. Pemeriksaannya
+  menerima semua nilai, dan titik jalan muncul paling jauh 0,7 piksel dari tempat seharusnya.
+
+Belum diuji karena butuh head unit aslinya:
+
+- kamera `12` dengan gambar gabungan 2560×1440, dan urutan keempat gambarnya;
+- sinyal mobil dari CAN/GPIO, termasuk arah garis setir (bisa dibalik di pengaturan);
+- kecepatan di prosesor AC8257;
+- config dan tabel lensa dari mobil sungguhan. Format dibaca dari kodenya, karena APK tidak menyertakan contoh.
+
+Rincian hasil bongkaran ada di [docs/REVERSE_ENGINEERING.md](docs/REVERSE_ENGINEERING.md).

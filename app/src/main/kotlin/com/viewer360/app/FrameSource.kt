@@ -16,8 +16,12 @@ import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import com.viewer360.core.CameraRig
+import com.viewer360.core.CarDimensions
+import com.viewer360.core.CarPose
 import com.viewer360.core.GridLayout
 import com.viewer360.core.SyntheticScene
+import com.viewer360.core.V3
+import java.util.Random
 
 /** Fills a [SurfaceTexture] with the combined 2x2 picture. All methods are called on the main thread. */
 interface FrameSource {
@@ -199,5 +203,64 @@ class DemoFrameSource(private val rig: CameraRig, private val grid: GridLayout, 
     private companion object {
         const val WIDTH = 1920
         const val HEIGHT = 1080
+    }
+}
+
+/** A generated drive with crookedly mounted cameras, to try the calibration without mats. */
+class DemoDriveSource(car: CarDimensions, private val grid: GridLayout) : FrameSource {
+    private val scene: SyntheticScene
+    private var surface: Surface? = null
+    private var thread: Thread? = null
+
+    init {
+        val rnd = Random(3)
+        fun j(s: Double) = (rnd.nextDouble() * 2 - 1) * s
+        val nominal = CameraRig.nominal(car)
+        scene = SyntheticScene(CameraRig(car, nominal.cameras.mapValues { (_, c) ->
+            c.copy(position = c.position + V3(j(.04), j(.04), j(.04)), yawDeg = c.yawDeg + j(6.0), pitchDeg = c.pitchDeg + j(6.0), rollDeg = j(3.0))
+        }))
+    }
+
+    override fun start(target: SurfaceTexture) {
+        target.setDefaultBufferSize(WIDTH, HEIGHT)
+        val s = Surface(target)
+        surface = s
+        thread = Thread({
+            val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+            var travelled = 0.0
+            while (!Thread.currentThread().isInterrupted && s.isValid) {
+                val pixels = scene.renderGrid(WIDTH, HEIGHT, grid, CarPose(0.0, travelled - TRACK / 2))
+                try {
+                    val canvas = s.lockCanvas(null)
+                    bitmap.setPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
+                    canvas.drawBitmap(bitmap, 0f, 0f, null)
+                    s.unlockCanvasAndPost(canvas)
+                    Thread.sleep(30)
+                } catch (e: InterruptedException) {
+                    return@Thread
+                } catch (e: IllegalArgumentException) {
+                    return@Thread // stopped meanwhile
+                } catch (e: IllegalStateException) {
+                    return@Thread
+                }
+                travelled = (travelled + 0.1) % TRACK
+            }
+        }, "demo-drive").also { it.start() }
+    }
+
+    override fun stop() {
+        thread?.interrupt()
+        thread?.join(3000)
+        thread = null
+        surface?.release()
+        surface = null
+    }
+
+    private companion object {
+        const val WIDTH = 1280
+        const val HEIGHT = 720
+
+        /** Free road in the generated car park, in metres. */
+        const val TRACK = 4.6
     }
 }

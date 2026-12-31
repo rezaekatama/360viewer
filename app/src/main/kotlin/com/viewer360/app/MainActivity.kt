@@ -78,6 +78,9 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
             textSize = 14f
             setPadding(dp(12), dp(4), dp(12), dp(4))
             visibility = View.GONE
+            setOnClickListener {
+                if (!calibration.calibrated) startActivity(Intent(this@MainActivity, AutoCalibrationActivity::class.java))
+            }
         }
         root.addView(banner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
 
@@ -196,6 +199,7 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
             View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
         calibration = app.prefs.calibration
         chooseSource()
+        offerImport()
         surround.onResume()
         refresh()
         handler.post(blink)
@@ -226,6 +230,17 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
             !calibration.calibrated -> showBanner(getString(R.string.not_calibrated))
             else -> banner.visibility = View.GONE
         }
+    }
+
+    /** On the first start in a car that the original app is already calibrated for. */
+    private fun offerImport() {
+        if (calibration.calibrated || app.prefs.importOffered || !OriginalApp.hasCalibration) return
+        app.prefs.importOffered = true
+        ConfigExchange(this) {
+            calibration = app.prefs.calibration
+            chooseSource()
+            refresh()
+        }.importInstalled()
     }
 
     private fun showBanner(text: String) {

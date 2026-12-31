@@ -170,4 +170,70 @@ class VendorConfigTest {
         println("defaults: rms ${back.rmsPixels} " + CameraId.entries.joinToString { id -> back.data.rig[id].let { "$id yaw %.1f pitch %.1f f %.0f z %.2f".format(it.yawDeg, it.pitchDeg, it.focal, it.position.z) } })
         assertEquals(0.6, back.data.mats.size, 1e-6)
     }
+
+    /** An installation that relies on the lens tables of the head unit, all cameras having the same lens. */
+    private fun sharedLens(): Pair<CameraRig, ByteArray> {
+        val rig = installation(5).let { r -> CameraRig(car, r.cameras.mapValues { it.value.copy(focal = 352.0, k1 = 0.012, k2 = -0.001) }) }
+        val calib = VendorConfig.write(CalibrationData(car, MatLayout(), rig)).getValue(VendorConfig.CALIBRATION)
+        val b = ByteBuffer.wrap(calib).order(ByteOrder.LITTLE_ENDIAN)
+        b.putInt(0, 21).putInt(4, 9)
+        for (i in 0x205..0x405) b.put(i, 0)
+        return rig to calib
+    }
+
+    @Test
+    fun `finds the lens table of the head unit`() {
+        val (rig, calib) = sharedLens()
+        val table = LensTable.of(rig[CameraId.FRONT]).toBytes()
+        val asked = ArrayList<String>()
+        val back = VendorConfig.read(mapOf(VendorConfig.CALIBRATION to calib)) { asked += it; table }
+        assertEquals(listOf("param/6048_1335.brp"), asked.distinct())
+        assertTrue(back.lensKnown)
+        val d = difference(rig, back.data.rig)
+        assertTrue("off by $d m", d < 0.04)
+
+        // A table chosen by hand in the original goes first.
+        ByteBuffer.wrap(calib).put(0x184, 1)
+        "param/9003.brp".toByteArray().copyInto(calib, 0x185)
+        asked.clear()
+        VendorConfig.read(mapOf(VendorConfig.CALIBRATION to calib)) { asked += it; table }
+        assertEquals(listOf("param/9003.brp"), asked.distinct())
+    }
+
+    @Test
+    fun `does not trust the table of a different lens`() {
+        val (rig, calib) = sharedLens()
+        val wrong = LensTable.of(rig[CameraId.FRONT].copy(k1 = -0.12, k2 = 0.0)).toBytes()
+        val back = VendorConfig.read(mapOf(VendorConfig.CALIBRATION to calib)) { wrong }
+        val d = difference(rig, back.data.rig)
+        println("wrong table: known ${back.lensKnown}, off by %.3f m, rms ${back.rmsPixels.values}".format(d))
+        assertFalse(back.lensKnown)
+        assertTrue("off by $d m", d < 0.08)
+    }
+
+    @Test
+    fun `chooses lens tables like the original`() {
+        assertEquals("param/1002A_225.brp", VendorLenses.table(0x12, 2))
+        assertEquals("param/1002A_GC2053.brp", VendorLenses.table(0x12, 0x16))
+        assertEquals("param/8307-h65.brp", VendorLenses.table(0xe, 3))
+        assertEquals("param/origin.brp", VendorLenses.table(1, 0))
+        assertEquals("param/origin.brp", VendorLenses.table(99, 0))
+    }
+
+    @Test
+    fun `translates the original's settings`() {
+        val fresh = VendorSettings.of(emptyMap<String, Any>())
+        assertEquals(TriggerSettings(reverseHoldMs = 0, turnHoldMs = 0), fresh.triggers)
+        assertFalse(fresh.invertSteering)
+        val changed = VendorSettings.of(
+            mapOf(
+                "AVM_LEFT_RIGHT_START" to false, "AVM_DOOR_START" to false, "AVM_RADAR_START_DISTANCE_VIEW" to 100, "AVM_TURN_START_AVM_SPEED_LIMIT" to 30,
+                "AVM_REVERSE_OUTPUT_DELAY_TIME" to 5, "AVM_TURN_OUTPUT_DELAY_TIME" to 10, "AVM_TRACK_REVERSAL" to true, "AVM_SPEED_CLOSE_VIEW" to -1,
+            ),
+        )
+        assertEquals(TriggerSettings(false, true, false, 100, 30, 0, 5000, 10000), changed.triggers)
+        assertTrue(changed.invertSteering)
+        // "Always" and types from another version
+        assertEquals(0, VendorSettings.of(mapOf("AVM_TURN_START_AVM_SPEED_LIMIT" to 1000, "AVM_DOOR_START" to "x")).triggers.turnMaxSpeed)
+    }
 }

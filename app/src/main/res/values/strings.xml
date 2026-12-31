@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">360 Viewer</string>
     <string name="settings">Settings</string>
-    <string name="calibration">Calibration</string>
+    <string name="calibration">Calibrate with mats</string>
     <string name="diagnostics">Diagnostics</string>
 
     <string name="nav_front">Front</string>
@@ -19,7 +19,7 @@
     <string name="camera_missing">camera “%1$s” not found</string>
     <string name="camera_no_permission">camera permission missing</string>
     <string name="camera_failed">camera could not be opened (%1$s)</string>
-    <string name="not_calibrated">Not calibrated yet – seams will not line up</string>
+    <string name="not_calibrated">Not calibrated yet – tap here</string>
     <string name="notification_channel">Vehicle monitoring</string>
     <string name="notification_text">Waiting for reverse gear and turn signals</string>
 
@@ -118,4 +118,53 @@
     <string name="diag_hazard">Hazard</string>
     <string name="diag_radar">Obstacle</string>
     <string name="diag_clear">All off</string>
+
+    <string name="auto_calibration">Calibrate without mats</string>
+    <string name="auto_calibration_sum">From the road itself, while rolling a few metres</string>
+    <string name="calibration_sum">Only needed if calibrating without mats does not work</string>
+    <string name="auto_intro">Find an empty, level spot with visible texture: asphalt, paving, gravel. Then roll about 4 metres at walking pace. Someone has to watch the surroundings, not this screen.</string>
+    <string name="auto_intro_demo">DEMO: a generated drive with crooked cameras. Press “Start drive” to see how it works.</string>
+    <string name="auto_drive">Start drive</string>
+    <string name="auto_park">Fine-tune while parked</string>
+    <string name="auto_again">Drive again</string>
+    <string name="auto_go">Roll slowly now, forward or backward, at walking pace.</string>
+    <string name="auto_recording">Recording – keep rolling evenly.</string>
+    <string name="auto_too_fast">Too fast or the road is hard to see. Started over – please roll more slowly.</string>
+    <string name="auto_solving">Calculating. You can stop the car. This can take a minute or two.</string>
+    <string name="auto_memory">Not enough memory. Please close other apps and try again.</string>
+    <string name="auto_no_texture">The road could not be followed in every picture. Try a drier, brighter spot with coarser asphalt, and clean the lenses.</string>
+    <string name="auto_good">The pictures fit together. Compare, then save.</string>
+    <string name="auto_weak">Some seams are unreliable. Better drive again elsewhere; dry coarse asphalt and even light work best.</string>
+    <string name="auto_seam_weak">unreliable</string>
+    <string name="auto_seam_cm">%1$.1f cm offset</string>
+    <string name="seam_front_left">Front left</string>
+    <string name="seam_front_right">Front right</string>
+    <string name="seam_rear_left">Rear left</string>
+    <string name="seam_rear_right">Rear right</string>
+    <string name="auto_compare">Show before</string>
+    <string name="auto_compare_back">Show after</string>
+    <string name="auto_confirm_weak">The seams marked as unreliable may be misaligned. Save anyway?</string>
+    <string name="auto_demo_result">Demo result, cannot be saved.</string>
+    <string name="import_title">Import from the original 360 app</string>
+    <string name="import_sum">Calibration, lens tables and settings; also from USB</string>
+    <string name="export_title">Export for the original 360 app</string>
+    <string name="export_sum">Writes the calibration in the original format</string>
+    <string name="exchange_original">Original app’s folder (%1$s)</string>
+    <string name="exchange_pick">Choose a folder, e.g. on a USB drive</string>
+    <string name="exchange_own">This app’s folder (%1$s)</string>
+    <string name="exchange_no_chooser">This head unit has no file chooser. Use this app’s folder instead.</string>
+    <string name="exchange_busy">Working…</string>
+    <string name="exchange_failed">That did not work: %1$s</string>
+    <string name="import_found">Calibration found in %1$s. How well its points fit:</string>
+    <string name="import_px">%1$.1f px</string>
+    <string name="import_use">Use</string>
+    <string name="import_no_lens">The matching lens table was not found, so the lens was estimated. Fine-tuning while parked is recommended.</string>
+    <string name="import_poor">Large deviations: this calibration was probably not good to begin with.</string>
+    <string name="export_nothing">There is no calibration to export yet.</string>
+    <string name="export_done">Written to %1$s. Previous files were kept with the ending .bak. Restart the original app so that it reads them.</string>
+    <string name="import_installed">From the original app on this head unit</string>
+    <string name="import_lens">The matching lens tables were found.</string>
+    <string name="import_settings">The settings for opening automatically (signals, doors, sensors, delays) are taken over as well.</string>
+    <string name="import_only_settings">The original app is not calibrated. Take over its settings for opening automatically?</string>
+    <string name="import_done">Imported</string>
 </resources>

@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">360 Viewer</string>
     <string name="settings">Setelan</string>
-    <string name="calibration">Kalibrasi</string>
+    <string name="calibration">Kalibrasi dengan kain</string>
     <string name="diagnostics">Diagnostik</string>
 
     <string name="nav_front">Depan</string>
@@ -19,7 +19,7 @@
     <string name="camera_missing">kamera “%1$s” tidak ditemukan</string>
     <string name="camera_no_permission">izin kamera belum diberikan</string>
     <string name="camera_failed">kamera tidak bisa dibuka (%1$s)</string>
-    <string name="not_calibrated">Belum dikalibrasi – sambungan gambar tidak akan pas</string>
+    <string name="not_calibrated">Belum dikalibrasi – ketuk di sini</string>
     <string name="notification_channel">Pemantauan kendaraan</string>
     <string name="notification_text">Menunggu gigi mundur dan lampu sein</string>
 
@@ -118,4 +118,53 @@
     <string name="diag_hazard">Hazard</string>
     <string name="diag_radar">Halangan</string>
     <string name="diag_clear">Matikan semua</string>
+
+    <string name="auto_calibration">Kalibrasi tanpa kain</string>
+    <string name="auto_calibration_sum">Dari tekstur jalan, sambil mobil jalan pelan beberapa meter</string>
+    <string name="calibration_sum">Hanya perlu kalau kalibrasi tanpa kain tidak berhasil</string>
+    <string name="auto_intro">Cari tempat kosong dan rata dengan tekstur yang terlihat: aspal, paving, kerikil. Lalu jalan sekitar 4 meter sepelan orang berjalan. Harus ada yang mengawasi sekitar mobil, jangan terpaku ke layar ini.</string>
+    <string name="auto_intro_demo">DEMO: perjalanan buatan dengan kamera yang dipasang miring. Tekan “Mulai jalan” untuk melihat cara kerjanya.</string>
+    <string name="auto_drive">Mulai jalan</string>
+    <string name="auto_park">Sempurnakan saat parkir</string>
+    <string name="auto_again">Ulangi</string>
+    <string name="auto_go">Jalankan mobil pelan-pelan, maju atau mundur, sepelan orang berjalan.</string>
+    <string name="auto_recording">Merekam – teruskan dengan kecepatan tetap.</string>
+    <string name="auto_too_fast">Terlalu cepat atau jalan sulit terlihat. Mulai dari awal – tolong lebih pelan.</string>
+    <string name="auto_solving">Menghitung. Mobil boleh berhenti. Bisa makan waktu satu sampai dua menit.</string>
+    <string name="auto_memory">Memori tidak cukup. Tutup aplikasi lain lalu coba lagi.</string>
+    <string name="auto_no_texture">Permukaan jalan tidak bisa diikuti di semua kamera. Coba tempat yang lebih kering dan terang dengan aspal lebih kasar, dan bersihkan lensa.</string>
+    <string name="auto_good">Gambar sudah menyambung. Bandingkan, lalu simpan.</string>
+    <string name="auto_weak">Ada sambungan yang belum bisa diandalkan. Sebaiknya ulangi di tempat lain; aspal kasar yang kering dengan cahaya merata paling bagus.</string>
+    <string name="auto_seam_weak">belum andal</string>
+    <string name="auto_seam_cm">selisih %1$.1f cm</string>
+    <string name="seam_front_left">Depan kiri</string>
+    <string name="seam_front_right">Depan kanan</string>
+    <string name="seam_rear_left">Belakang kiri</string>
+    <string name="seam_rear_right">Belakang kanan</string>
+    <string name="auto_compare">Lihat sebelum</string>
+    <string name="auto_compare_back">Lihat sesudah</string>
+    <string name="auto_confirm_weak">Sambungan yang belum andal mungkin tidak pas. Tetap simpan?</string>
+    <string name="auto_demo_result">Hasil demo, tidak bisa disimpan.</string>
+    <string name="import_title">Impor dari aplikasi 360 asli</string>
+    <string name="import_sum">Kalibrasi, tabel lensa, dan pengaturan; bisa juga dari USB</string>
+    <string name="export_title">Ekspor untuk aplikasi 360 asli</string>
+    <string name="export_sum">Menulis kalibrasi dalam format aslinya</string>
+    <string name="exchange_original">Folder aplikasi asli (%1$s)</string>
+    <string name="exchange_pick">Pilih folder, misalnya di USB</string>
+    <string name="exchange_own">Folder aplikasi ini (%1$s)</string>
+    <string name="exchange_no_chooser">Head unit ini tidak punya pemilih berkas. Pakai folder aplikasi ini saja.</string>
+    <string name="exchange_busy">Memproses…</string>
+    <string name="exchange_failed">Gagal: %1$s</string>
+    <string name="import_found">Kalibrasi ditemukan di %1$s. Kecocokan titik-titiknya:</string>
+    <string name="import_px">%1$.1f px</string>
+    <string name="import_use">Pakai</string>
+    <string name="import_no_lens">Tabel lensa yang cocok tidak ditemukan, jadi lensanya diperkirakan. Sebaiknya lanjutkan dengan “Sempurnakan saat parkir”.</string>
+    <string name="import_poor">Selisihnya besar: kalibrasi ini kemungkinan memang kurang bagus dari awal.</string>
+    <string name="export_nothing">Belum ada kalibrasi untuk diekspor.</string>
+    <string name="export_done">Ditulis ke %1$s. Berkas lama disimpan dengan akhiran .bak. Mulai ulang aplikasi asli supaya terbaca.</string>
+    <string name="import_installed">Dari aplikasi asli di head unit ini</string>
+    <string name="import_lens">Tabel lensa yang cocok ditemukan.</string>
+    <string name="import_settings">Pengaturan buka otomatis (sein, pintu, sensor, jeda) juga ikut diambil.</string>
+    <string name="import_only_settings">Aplikasi asli belum dikalibrasi. Ambil pengaturan buka otomatisnya saja?</string>
+    <string name="import_done">Berhasil diimpor</string>
 </resources>

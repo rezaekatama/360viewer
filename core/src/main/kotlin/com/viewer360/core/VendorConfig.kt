@@ -25,6 +25,9 @@ object VendorConfig {
     const val VIEW = "360CarViewconfig"
     const val FOLDER = "/bhd1/3603D"
 
+    /** Read-only data that comes with the head unit, among it the lens tables. */
+    const val SYSTEM_FOLDER = "/system/etc/aw3603D"
+
     fun lensFile(id: CameraId) = "${id.ordinal}.brp"
 
     /** Every file an import can use; all but [CALIBRATION] are optional. */
@@ -34,27 +37,39 @@ object VendorConfig {
         val data: CalibrationData,
         /** Mean deviation of the stored points per camera, in pixels. */
         val rmsPixels: Map<CameraId, Double>,
-        /** False when the folder has no lens tables and the lens had to be estimated from the points. */
+        /** False when there was no suitable lens table and the lens had to be estimated from the points. */
         val lensKnown: Boolean,
         val view: VendorView?,
     )
 
-    fun read(files: Map<String, ByteArray>): Import {
+    /**
+     * [lens] looks up a lens table that belongs to the head unit; relative paths start at [SYSTEM_FOLDER] or
+     * [FOLDER]. Without the right table the lens is estimated from the stored points.
+     */
+    fun read(files: Map<String, ByteArray>, lens: (path: String) -> ByteArray? = { null }): Import {
         val stored = VendorCalibration.parse(files[CALIBRATION] ?: throw VendorConfigException("$CALIBRATION is missing"))
         if (!stored.plausible) throw VendorConfigException("$CALIBRATION holds impossible values")
         val pattern = stored.pattern ?: throw VendorConfigException("Mat type ${stored.patternType} is not supported")
         val car = stored.car()
-        // The original looks at the lens files under the same condition; otherwise they may be leftovers.
-        val tables = if (stored.patternType !in LENS_FILE_TYPES) emptyMap()
-        else CameraId.entries.mapNotNull { id -> files[lensFile(id)]?.let { id to LensTable.parse(it) } }.toMap()
-        val lensKnown = tables.size == CameraId.entries.size
+        val world = CameraId.entries.associateWith { pattern.worldPoints(it, car) }
         val nominal = CameraRig.nominal(car)
-        val solved = CameraId.entries.associateWith { id ->
+        val start = CameraId.entries.associateWith { id ->
             val (cx, cy) = stored.centre(id)
-            val start = nominal[id].copy(cx = cx.toDouble(), cy = cy.toDouble())
-            val world = pattern.worldPoints(id, car)
-            if (lensKnown) solveWithTable(start, tables.getValue(id), world, stored.marks(id))
-            else Calibrator.solve(start, world, stored.marks(id))
+            nominal[id].copy(cx = cx.toDouble(), cy = cy.toDouble())
+        }
+        fun estimate() = CameraId.entries.associateWith { Calibrator.solve(start.getValue(it), world.getValue(it), stored.marks(it)) }
+        val tables = tables(stored, files, lens)
+        var lensKnown = tables != null
+        var solved = tables?.let { t ->
+            CameraId.entries.associateWith { solveWithTable(start.getValue(it), t.getValue(it), world.getValue(it), stored.marks(it)) }
+        } ?: estimate()
+        // A table that contradicts the points belongs to other cameras, for instance those of another car.
+        if (lensKnown && solved.values.any { it.rmsPixels > POOR_PIXELS }) {
+            val free = estimate()
+            if (free.values.sumOf { it.rmsPixels } < solved.values.sumOf { it.rmsPixels } / 2) {
+                solved = free
+                lensKnown = false
+            }
         }
         val data = CalibrationData(
             car, pattern.mats(car), CameraRig(car, solved.mapValues { it.value.camera }),
@@ -62,6 +77,24 @@ object VendorConfig {
         )
         return Import(data, solved.mapValues { it.value.rmsPixels }, lensKnown, files[VIEW]?.let(VendorView::parse))
     }
+
+    /** The lens tables the original would use, in its order of preference; null if they are not at hand. */
+    private fun tables(stored: VendorCalibration, files: Map<String, ByteArray>, lens: (String) -> ByteArray?): Map<CameraId, LensTable>? {
+        // Under other mat types the original ignores lens files in its folder; they may be leftovers.
+        if (stored.patternType in LENS_FILE_TYPES) {
+            val own = CameraId.entries.mapNotNull { id -> files[lensFile(id)]?.let { id to LensTable.parse(it) } }.toMap()
+            if (own.size == CameraId.entries.size) return own
+            val named = CameraId.entries.mapNotNull { id -> stored.lensPath(id)?.let(lens)?.let { id to LensTable.parse(it) } }.toMap()
+            if (named.size == CameraId.entries.size) return named
+        }
+        val shared = stored.sharedLensPath?.let(lens)
+            ?: lens(VendorLenses.table(stored.lensType, stored.sensorType))
+            ?: return null
+        return LensTable.parse(shared).let { t -> CameraId.entries.associateWith { t } }
+    }
+
+    /** Deviation beyond which something does not belong together. */
+    const val POOR_PIXELS = 6.0
 
     /**
      * Files describing [data] for the original app. Settings we know nothing about are taken over from
@@ -147,6 +180,9 @@ class VendorCalibration private constructor(private val b: ByteBuffer) {
 
     /** Lens table path of one camera, null when the lens is chosen by [lensType] and [sensorType]. */
     fun lensPath(id: CameraId) = if (b.get(0x205).toInt() == 0) null else text(0x206 + 0x80 * id.ordinal)
+
+    /** Path of one table for all cameras, null when the lens is chosen by [lensType] and [sensorType]. */
+    val sharedLensPath: String? get() = if (b.get(0x184).toInt() == 0) null else text(0x185)
 
     private fun text(at: Int) = (0 until 0x80).map { b.get(at + it) }.takeWhile { it.toInt() != 0 }.toByteArray().decodeToString()
 
