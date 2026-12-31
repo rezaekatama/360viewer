@@ -69,3 +69,16 @@ android {
 dependencies {
     implementation(project(":core"))
 }
+
+// Puts the installable APKs where they are easy to find: build/360viewer-<flavor>.apk
+val collectApks by tasks.registering(Copy::class) {
+    from(layout.buildDirectory.dir("outputs/apk")) {
+        // Without the platform key the "system" flavor comes out unsigned, which cannot be installed.
+        include("*/release/app-*-release.apk")
+    }
+    eachFile { path = name.replace(Regex("app-(.*)-release"), "360viewer-$1") }
+    includeEmptyDirs = false
+    into(rootProject.layout.projectDirectory.dir("build"))
+    mustRunAfter("packageStandaloneRelease", "packageSystemRelease")
+}
+tasks.matching { it.name == "assembleRelease" }.configureEach { finalizedBy(collectApks) }

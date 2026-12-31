@@ -28,7 +28,7 @@ Tidak dibuat: perekam (DVR), foto dan video tabrakan, toko model mobil, pelat no
 
 ## Memasang
 
-Ada dua versi APK. Keduanya bisa dipasang berdampingan dengan aplikasi asli.
+Ada dua versi APK, sudah jadi di folder [`build/`](build): `360viewer-system.apk` dan `360viewer-standalone.apk`. Keduanya bisa dipasang berdampingan dengan aplikasi asli.
 
 | Versi | Kapan dipakai |
 |---|---|
@@ -36,7 +36,7 @@ Ada dua versi APK. Keduanya bisa dipasang berdampingan dengan aplikasi asli.
 | `standalone` | Untuk HP/tablet, atau kalau versi `system` ditolak. Bisa dipakai untuk mode demo. |
 
 ```sh
-adb install app-system-release.apk
+adb install build/360viewer-system.apk
 ```
 
 Kalau muncul `INSTALL_FAILED_SHARED_USER_INCOMPATIBLE`, firmware Anda memakai kunci lain; pakai `standalone`.
@@ -118,7 +118,7 @@ Perlu JDK 17+ dan Android SDK 34.
 
 ```sh
 scripts/platform-key.sh                 # sekali saja, untuk versi "system"
-./gradlew :app:assembleRelease          # APK di app/build/outputs/apk
+./gradlew :app:assembleRelease          # APK di folder build/
 ./gradlew :core:test                    # tes
 ./gradlew :preview:run --args="$PWD/preview/out" && node preview/render.js   # gambar pratinjau
 ```
