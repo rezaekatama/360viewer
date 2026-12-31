@@ -325,8 +325,17 @@ object Ayla {
         for ((z, w) in listOf(0.643 to 0.475, 0.612 to 0.462)) line(From.FRONT, 0.006, 1, TRIM, "-$w,${z + 0.011} -0.30,$z 0.30,$z $w,${z + 0.011}")
         both { line(From.FRONT, 0.012, 2, CHROME, "0.084,0.679 0.293,0.684 0.482,0.692") }
         // The chrome band below the upper grille: wide next to the number plate, pointed towards the lamps.
-        area(From.FRONT, whole(AylaOutlines.CHROME_BAND), 1, CHROME)
-        both { area(From.FRONT, flat(AylaOutlines.CHROME_PANEL), 2, LAMP_LENS) }
+        // One piece of chrome, rounded: it mirrors the sky above, the horizon further down, and has a bright lower lip.
+        val first = at.size
+        body.decal(this, From.FRONT, whole(AylaOutlines.CHROME_BAND), 1, CHROME.ordinal, cell = 0.012)
+        for (i in first until at.size) {
+            val x = abs(at[i].x)
+            val top = 0.567 + 0.024 * step(x, 0.30, 0.53) + 0.039 * step(x, 0.52, 0.63)
+            val low = 0.463 + 0.018 * step(x, 0.25, 0.48) + 0.149 * step(x, 0.47, 0.63)
+            val t = ((top - at[i].z) / (top - low)).coerceIn(0.0, 1.0)
+            val up = 0.60 - 0.32 * step(t, 0.10, 0.75) + 0.32 * step(t, 0.78, 0.88)
+            normal[i] = V3(normal[i].x, normal[i].y, up).normalized()
+        }
         area(From.FRONT, INTAKE, 0, PIANO)
         for (z in listOf(0.440, 0.408, 0.376)) line(From.FRONT, 0.006, 1, TRIM, "-0.42,$z 0.42,$z")
 
