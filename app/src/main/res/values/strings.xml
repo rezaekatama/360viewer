@@ -81,6 +81,20 @@
     </string-array>
     <string name="plate_expiry_invalid">Enter month and year, for example 05.27</string>
 
+    <string name="cat_blind">Blind spot</string>
+    <string name="pref_blind_view">Blind spot view with the turn signal</string>
+    <string name="pref_blind_view_sum">With a turn signal on, the camera on that side looks back like a door mirror. The marks are 1, 3 and 5 m behind the bumper.</string>
+    <string name="pref_blind_detection">Vehicle detection (experimental)</string>
+    <string name="pref_blind_detection_sum">Warns of vehicles beside and behind the car while a turn signal is on. It can miss some and give false alarms, especially at night and in rain. Always check your mirrors and look over your shoulder.</string>
+    <string name="pref_blind_sound">Sound when a vehicle is detected</string>
+    <string name="side_left">left</string>
+    <string name="side_right">right</string>
+    <string name="blind_watching">Watching the %1$s side – check your mirrors</string>
+    <string name="blind_present">Vehicle behind on the %1$s</string>
+    <string name="blind_danger">CAREFUL! Vehicle on the %1$s</string>
+    <string name="blind_unable">Detection not working – picture dark or unclear</string>
+    <string name="blind_uncalibrated">Blind spot detection needs a calibration first</string>
+
     <string name="cat_trigger">Open automatically</string>
     <string name="pref_replace">Replace the original 360 app</string>
     <string name="pref_replace_sum">The original app is disabled, so only this one opens on reverse gear and turn signals. Turn this off before uninstalling this app.</string>

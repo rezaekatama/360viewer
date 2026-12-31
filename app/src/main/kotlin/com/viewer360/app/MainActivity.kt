@@ -23,7 +23,9 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.viewer360.core.BlindSpotAlert
 import com.viewer360.core.CalibrationData
+import com.viewer360.core.CameraId
 import com.viewer360.core.MainView
 import com.viewer360.core.Orbit
 import com.viewer360.core.SceneBuilder
@@ -41,11 +43,16 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
         val options: SceneOptions,
         val calibration: CalibrationData,
         val blinkOn: Boolean,
+        val alert: BlindSpotAlert,
     )
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var surround: SurroundView
     private lateinit var banner: TextView
+
+    /** What the blind spot detection has to say. */
+    private lateinit var spot: TextView
+    private lateinit var monitor: BlindSpotMonitor
     private lateinit var nav: LinearLayout
     private val navButtons = HashMap<MainView, Button>()
     private lateinit var rotateButton: Button
@@ -56,6 +63,9 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     /** Whether the turn signal lamps are flashing on screen. */
     private var blinking = false
     private var resumed = false
+
+    /** Whether the pictures are generated. */
+    private var demo = false
 
     /** From becoming visible until being covered completely; the pause that comes with a new intent does not count. */
     private var inFront = false
@@ -78,7 +88,7 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
             if (f == null) emptyList()
             else {
                 builder.rig = f.calibration.rig
-                builder.build(w, h, f.view, f.orbit, f.vehicle, f.options, f.blinkOn)
+                builder.build(w, h, f.view, f.orbit, f.vehicle, f.options, f.blinkOn, f.alert)
             }
         }
         root.addView(surround, MATCH_PARENT, MATCH_PARENT)
@@ -94,7 +104,20 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
                 if (!calibration.calibrated) startActivity(Intent(this@MainActivity, AutoCalibrationActivity::class.java))
             }
         }
-        root.addView(banner, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        spot = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(5), dp(14), dp(5))
+            visibility = View.GONE
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(banner, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+            addView(spot, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+        }
+        root.addView(top, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        monitor = BlindSpotMonitor(surround) { refresh() }
 
         nav = LinearLayout(this).apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
         for ((view, label) in listOf(
@@ -236,8 +259,14 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
         blinkOn = true
         handler.removeCallbacks(blink)
         handler.removeCallbacks(spin)
+        monitor.stop()
         surround.onPause()
         super.onPause()
+    }
+
+    override fun onDestroy() {
+        monitor.release()
+        super.onDestroy()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
@@ -249,6 +278,8 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
         val prefs = app.prefs
         surround.grid = prefs.grid
         val problem = if (prefs.demo) getString(R.string.demo_selected) else CameraFrameSource.unavailability(this, prefs.cameraId)
+        demo = problem != null
+        monitor.stop()
         surround.source = if (problem != null) DemoFrameSource(calibration.rig, prefs.grid)
         else CameraFrameSource(this, prefs.cameraId, prefs.pictureSize) { reason -> showBanner(getString(R.string.camera_failed, reason)) }
         when {
@@ -299,10 +330,43 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
             handler.removeCallbacks(blink)
             if (flash) handler.postDelayed(blink, BLINK_MS)
         }
-        frame = Frame(d.view, orbit, s, app.prefs.sceneOptions(d.alternate), calibration, blinkOn)
+        watchBlindSpot(s)
+        frame = Frame(d.view, orbit, s, app.prefs.sceneOptions(d.alternate), calibration, blinkOn, monitor.report?.alert ?: BlindSpotAlert.NONE)
         for ((view, button) in navButtons) button.isSelected = view == d.view && !d.rotating
         rotateButton.isSelected = d.rotating
         surround.requestRender()
+    }
+
+    /** The detection runs only while a turn signal is on, which spares the processor and avoids needless warnings. */
+    private fun watchBlindSpot(s: VehicleState) {
+        val side = s.signalledSide.takeIf { resumed && !s.reversing && app.prefs.blindSpotDetection }
+        // Without calibration nobody knows which part of the picture is the next lane.
+        val able = calibration.calibrated || demo
+        val before = monitor.side
+        val watched = side.takeIf { able }
+        // The detection has to find the moving pictures in place.
+        if (demo && resumed && watched != before) {
+            surround.source = watched?.let { DemoTrafficSource(calibration.rig, app.prefs.grid, it) } ?: DemoFrameSource(calibration.rig, app.prefs.grid)
+        }
+        if (watched != null) monitor.watch(watched, calibration.rig, app.prefs.blindSpotSound) else monitor.stop()
+        if (side == null) {
+            spot.visibility = View.GONE
+            return
+        }
+        val name = getString(if (side == CameraId.LEFT) R.string.side_left else R.string.side_right)
+        val report = monitor.report
+        val alert = report?.alert ?: BlindSpotAlert.NONE
+        spot.text = when {
+            !able -> getString(R.string.blind_uncalibrated)
+            report?.seeing == false -> getString(R.string.blind_unable)
+            alert == BlindSpotAlert.DANGER -> getString(R.string.blind_danger, name)
+            alert == BlindSpotAlert.PRESENT -> getString(R.string.blind_present, name)
+            else -> getString(R.string.blind_watching, name)
+        }
+        spot.textSize = if (alert == BlindSpotAlert.NONE) 14f else 24f
+        spot.setTextColor(if (alert == BlindSpotAlert.PRESENT) Color.BLACK else Color.WHITE)
+        spot.setBackgroundColor((when (alert) { BlindSpotAlert.DANGER -> 0xF0D01818; BlindSpotAlert.PRESENT -> 0xF0FFC81E; else -> 0xB0303840 }).toInt())
+        spot.visibility = View.VISIBLE
     }
 
     override fun close() {

@@ -85,6 +85,11 @@ class SettingsActivity : ToolActivity() {
                 }
                 list(Prefs.PLATE_COLOUR, R.string.pref_plate_colour, resources.getStringArray(R.array.plate_colours))
             }
+            category(screen, R.string.cat_blind) {
+                switch(Prefs.BLIND_VIEW, R.string.pref_blind_view, true, R.string.pref_blind_view_sum)
+                switch(Prefs.BLIND_DETECTION, R.string.pref_blind_detection, false, R.string.pref_blind_detection_sum)
+                switch(Prefs.BLIND_SOUND, R.string.pref_blind_sound, true)
+            }
             category(screen, R.string.cat_trigger) {
                 switch(Prefs.SERVICE, R.string.pref_service, true)
                 overlay = link(R.string.pref_overlay) {

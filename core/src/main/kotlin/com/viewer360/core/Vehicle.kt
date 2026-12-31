@@ -35,6 +35,9 @@ data class VehicleState(
 ) {
     val turningLeft get() = leftIndicator && !rightIndicator && !hazard
     val turningRight get() = rightIndicator && !leftIndicator && !hazard
+
+    /** The side the driver is about to move to, as a camera. */
+    val signalledSide get() = if (turningLeft) CameraId.LEFT else if (turningRight) CameraId.RIGHT else null
     val nearestObstacle: Float? get() = radar.filter { it >= 0 }.minOrNull()
 
     companion object {

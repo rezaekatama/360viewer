@@ -33,6 +33,7 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
     private var resumed = false
 
     /** Set on the main thread; replaces the running source immediately. */
+    @Volatile
     var source: FrameSource? = null
         set(value) {
             field?.stop()
@@ -203,6 +204,8 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
             val panes = scene?.invoke(width, height) ?: return
             GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
             for (p in panes) draw(p)
+            // Presenting the picture must not be limited to the last pane; some drivers do that.
+            GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
             evict()
             val error = GLES20.glGetError()
             if (error != GLES20.GL_NO_ERROR) Log.w(TAG, "GL error $error")

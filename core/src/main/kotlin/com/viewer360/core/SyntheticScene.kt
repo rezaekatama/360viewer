@@ -10,7 +10,17 @@ import kotlin.math.min
  * Ray-traced car park as the four cameras would see it, delivered in the head unit's 2x2 layout.
  * Used as demo picture when no camera is present, and as ground truth in tests.
  */
-class SyntheticScene(private val rig: CameraRig, private val mats: MatLayout? = null) {
+class SyntheticScene(
+    private val rig: CameraRig,
+    private val mats: MatLayout? = null,
+    /** An empty road with lane markings instead of a car park. */
+    private val open: Boolean = false,
+    /** Direction towards the sun as seen from the car, to have it cast a shadow. */
+    private val sun: V3? = null,
+) {
+    /** A vehicle on the road, given by its middle. */
+    data class Traffic(val x: Double, val y: Double, val bike: Boolean = false, val color: Int = 0x8c9299)
+
     private class Box(val lo: V3, val hi: V3, val color: Int)
 
     private val boxes = ArrayList<Box>()
@@ -24,7 +34,7 @@ class SyntheticScene(private val rig: CameraRig, private val mats: MatLayout? = 
             boxes += Box(V3(x - 0.9, y - 2.2, 0.25), V3(x + 0.9, y + 2.2, 0.85), color)
             boxes += Box(V3(x - 0.75, y - 1.5, 0.85), V3(x + 0.75, y + 0.9, 1.45), 0x2b3640)
         }
-        if (mats == null) {
+        if (mats == null && !open) {
             parked(-c.halfWidth - 2.6, -0.4, 0xb02a2a)
             parked(c.halfWidth + 2.6, 0.5, 0x2a5fb0)
             for (x in listOf(-1.6, 0.0, 1.6)) boxes += Box(V3(x - 0.12, c.halfLength + 2.6, 0.0), V3(x + 0.12, c.halfLength + 2.84, 0.75), 0xf07a1e)
@@ -33,13 +43,14 @@ class SyntheticScene(private val rig: CameraRig, private val mats: MatLayout? = 
     }
 
     /** Packed RGB of one camera, row by row, with the car standing at [pose]. */
-    fun render(id: CameraId, width: Int, height: Int, pose: CarPose = CarPose()): IntArray {
+    fun render(id: CameraId, width: Int, height: Int, pose: CarPose = CarPose(), traffic: List<Traffic> = emptyList()): IntArray {
         val cam = rig[id]
+        val things = traffic.map(::vehicle)
         val out = IntArray(width * height)
         val rays = rays(id, width, height)
         IntStream.range(0, height).parallel().forEach { y ->
             for (i in y * width until (y + 1) * width) {
-                out[i] = trace(cam.position, V3(rays[3 * i].toDouble(), rays[3 * i + 1].toDouble(), rays[3 * i + 2].toDouble()), pose)
+                out[i] = trace(cam.position, V3(rays[3 * i].toDouble(), rays[3 * i + 1].toDouble(), rays[3 * i + 2].toDouble()), pose, things)
             }
         }
         return out
@@ -67,12 +78,12 @@ class SyntheticScene(private val rig: CameraRig, private val mats: MatLayout? = 
     }
 
     /** The combined picture, ARGB. */
-    fun renderGrid(width: Int, height: Int, layout: GridLayout = GridLayout(), pose: CarPose = CarPose()): IntArray {
+    fun renderGrid(width: Int, height: Int, layout: GridLayout = GridLayout(), pose: CarPose = CarPose(), traffic: List<Traffic> = emptyList()): IntArray {
         val w = width / 2
         val h = height / 2
         val out = IntArray(width * height)
         for (id in CameraId.entries) {
-            val part = render(id, w, h, pose)
+            val part = render(id, w, h, pose, traffic)
             val q = layout.quadrants[id.ordinal]
             val flip = id in layout.mirrored
             for (y in 0 until h) for (x in 0 until w) {
@@ -84,14 +95,55 @@ class SyntheticScene(private val rig: CameraRig, private val mats: MatLayout? = 
     }
 
     /** The four cameras as [AutoCalibrator] wants them. */
-    fun frames(width: Int, height: Int, pose: CarPose = CarPose()) = FrameSet(
-        CameraId.entries.associateWith { id ->
-            val rgb = render(id, width, height, pose)
+    fun frames(
+        width: Int, height: Int, pose: CarPose = CarPose(), traffic: List<Traffic> = emptyList(), wanted: Collection<CameraId> = CameraId.entries,
+    ) = FrameSet(
+        wanted.associateWith { id ->
+            val rgb = render(id, width, height, pose, traffic)
             GrayImage(width, height, FloatArray(rgb.size) { rgb[it].let { c -> ((c shr 16 and 255) * 0.299 + (c shr 8 and 255) * 0.587 + (c and 255) * 0.114).toFloat() } })
         },
     )
 
-    private fun trace(origin: V3, direction: V3, pose: CarPose): Int {
+    /** An outline to skip it quickly, and its parts. */
+    private class Thing(val outline: Box, val parts: List<Box>)
+
+    private fun vehicle(t: Traffic): Thing {
+        fun box(x0: Double, x1: Double, y0: Double, y1: Double, z0: Double, z1: Double, color: Int) =
+            Box(V3(t.x + x0, t.y + y0, z0), V3(t.x + x1, t.y + y1, z1), color)
+        val parts = ArrayList<Box>()
+        if (t.bike) {
+            for (y in listOf(-0.65, 0.65)) {
+                parts += box(-0.06, 0.06, y - 0.29, y + 0.29, 0.0, 0.58, 0x1c1c1e)
+                parts += box(-0.07, 0.07, y - 0.12, y + 0.12, 0.17, 0.41, 0xb9bcc0)
+            }
+            parts += box(-0.17, 0.17, -0.75, 0.35, 0.40, 0.78, t.color)
+            parts += box(-0.20, 0.20, 0.35, 0.62, 0.55, 1.02, t.color)
+            parts += box(-0.09, 0.09, 0.60, 0.66, 0.72, 0.88, 0xf6f4e0)
+            parts += box(-0.23, 0.23, -0.35, 0.10, 0.75, 1.40, 0x2f4a6b)
+            parts += box(-0.24, 0.24, -0.05, 0.35, 0.45, 0.62, 0x23262b)
+            parts += box(-0.13, 0.13, -0.22, 0.06, 1.42, 1.70, 0xd8d8d2)
+        } else {
+            parts += box(-0.82, 0.82, -1.95, 1.95, 0.30, 0.88, t.color)
+            parts += box(-0.72, 0.72, -1.55, 0.95, 0.88, 1.48, 0x2b3640)
+            parts += box(-0.84, 0.84, -1.90, 1.90, 0.20, 0.34, 0x202226)
+            for (y in listOf(-1.25, 1.25)) {
+                parts += box(-0.85, 0.85, y - 0.30, y + 0.30, 0.0, 0.60, 0x1a1b1d)
+                parts += box(-0.86, 0.86, y - 0.17, y + 0.17, 0.13, 0.47, 0xb4b8bd)
+            }
+            for (x in listOf(-0.62, 0.62)) {
+                parts += box(x - 0.17, x + 0.17, 1.90, 1.97, 0.62, 0.78, 0xf3f1e2)
+                parts += box(x - 0.17, x + 0.17, -1.97, -1.90, 0.62, 0.82, 0xa01c1c)
+            }
+            parts += box(-0.24, 0.24, 1.90, 1.98, 0.40, 0.53, 0x101012)
+            for (y in listOf(-0.75, 0.15)) parts += box(-0.835, 0.835, y - 0.09, y + 0.09, 0.72, 0.76, 0x34383d)
+            for (y in listOf(-1.05, -0.20, 0.80)) parts += box(-0.825, 0.825, y - 0.012, y + 0.012, 0.34, 0.88, 0x34383d)
+        }
+        val lo = V3(parts.minOf { it.lo.x }, parts.minOf { it.lo.y }, 0.0)
+        val hi = V3(parts.maxOf { it.hi.x }, parts.maxOf { it.hi.y }, parts.maxOf { it.hi.z })
+        return Thing(Box(lo, hi, 0), parts)
+    }
+
+    private fun trace(origin: V3, direction: V3, pose: CarPose, things: List<Thing>): Int {
         var best = Double.MAX_VALUE
         var color = 0
         val own = hit(body, origin, direction)
@@ -108,9 +160,22 @@ class SyntheticScene(private val rig: CameraRig, private val mats: MatLayout? = 
                 color = shade(b.color, faceLight(b, o + d * t))
             }
         }
+        for (thing in things) {
+            if (hit(thing.outline, o, d).isNaN()) continue
+            for (b in thing.parts) {
+                val t = hit(b, o, d)
+                if (t < best) {
+                    best = t
+                    color = shade(b.color, faceLight(b, o + d * t))
+                }
+            }
+        }
         if (d.z < -1e-4) {
             val t = -o.z / d.z
-            if (t < best) return ground(o.x + d.x * t, o.y + d.y * t)
+            if (t < best) {
+                val c = ground(o.x + d.x * t, o.y + d.y * t)
+                return if (sun != null && !hit(body, origin + direction * t, sun).isNaN()) shade(c, 0.45) else c
+            }
         }
         if (best < Double.MAX_VALUE) return color
         val k = max(0.0, d.z)
@@ -158,6 +223,12 @@ class SyntheticScene(private val rig: CameraRig, private val mats: MatLayout? = 
                 if (u in -0.12..m.size + 0.12 && v in -0.12..m.size + 0.12) return 0xf2f2f2
             }
             return rgb(128.0, 130.0, 132.0)
+        }
+        if (open) {
+            // Dashed lines on both sides of the lane.
+            if (abs(abs(x) - 1.75) < 0.06 && (y / 8 - floor(y / 8)) * 8 < 3) return 0xf0f0ea
+            val v = 98 + 16 * valueNoise(x / 0.31, y / 0.31, 1) + 18 * valueNoise(x / 0.07, y / 0.07, 2)
+            return rgb(v, v + 1, v + 4)
         }
         val c = rig.car
         // Parking bays: a line every 2.6 m either side of this one, closed at the rear.

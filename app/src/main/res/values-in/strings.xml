@@ -81,6 +81,20 @@
     </string-array>
     <string name="plate_expiry_invalid">Isi bulan dan tahun, misalnya 05.27</string>
 
+    <string name="cat_blind">Blind spot</string>
+    <string name="pref_blind_view">Tampilan blind spot saat sein</string>
+    <string name="pref_blind_view_sum">Saat sein menyala, kamera sisi itu melihat ke samping belakang seperti spion. Garisnya 1, 3, dan 5 m di belakang bemper.</string>
+    <string name="pref_blind_detection">Deteksi kendaraan (eksperimental)</string>
+    <string name="pref_blind_detection_sum">Memberi tanda kalau ada kendaraan di samping belakang selama sein menyala. Bisa terlewat atau salah alarm, terutama saat malam dan hujan. Tetap cek spion dan menoleh.</string>
+    <string name="pref_blind_sound">Bunyi saat kendaraan terdeteksi</string>
+    <string name="side_left">kiri</string>
+    <string name="side_right">kanan</string>
+    <string name="blind_watching">Memantau sisi %1$s – tetap cek spion</string>
+    <string name="blind_present">Kendaraan di %1$s belakang</string>
+    <string name="blind_danger">AWAS! Kendaraan di %1$s</string>
+    <string name="blind_unable">Deteksi tidak bekerja – gambar gelap atau tidak jelas</string>
+    <string name="blind_uncalibrated">Deteksi blind spot perlu kalibrasi dulu</string>
+
     <string name="cat_trigger">Buka otomatis</string>
     <string name="pref_replace">Gantikan aplikasi 360 asli</string>
     <string name="pref_replace_sum">Aplikasi asli dinonaktifkan, jadi hanya aplikasi ini yang terbuka saat mundur atau sein. Matikan sakelar ini sebelum menghapus aplikasi ini.</string>

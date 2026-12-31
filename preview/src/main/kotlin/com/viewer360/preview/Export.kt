@@ -13,7 +13,8 @@ import javax.imageio.ImageIO
 
 /**
  * Writes the draw calls the app would issue, together with the matching synthetic camera picture,
- * so that render.js can execute them with WebGL. Arguments: the directory, and "car" for only the car model.
+ * so that render.js can execute them with WebGL. Arguments: the directory, and "car" or "blind" for only
+ * the car model or the blind spot views.
  *
  * The cameras are deliberately mounted crooked. "calibrated" scenes use what the calibrator recovers
  * from the marked mat corners, "from-road" ones what it recovers from a drive without any mats,
@@ -22,8 +23,9 @@ import javax.imageio.ImageIO
 fun main(args: Array<String>) {
     val out = File(args.firstOrNull() ?: "preview/out").apply { mkdirs() }
     val export = Export(out)
-    if ("car" !in args) street(out, export)
-    car(export)
+    if ("car" !in args && "blind" !in args) street(out, export)
+    if ("blind" !in args) car(export)
+    if ("car" !in args) blindSpot(export)
     export.write()
     println("wrote ${out.absolutePath}")
 }
@@ -104,6 +106,23 @@ private fun car(export: Export) {
     inside("bonnet", Orbit(40.0, 25.0, 6.5), VehicleState(rightIndicator = true, doors = Doors(frontRight = true, rearLeft = true, hood = true)))
 }
 
+/** The views that come with a turn signal, with traffic in the next lane. */
+private fun blindSpot(export: Export) {
+    val rig = CameraRig.nominal(CarDimensions.AYLA)
+    val options = SceneOptions(ScreenLayout.BIRD_LEFT, model = CarModel.AYLA, paint = Rgba(0.94f, 0.26f, 0.07f), plate = NumberPlate("B 1234 ABC", "05.27"))
+    val builder = SceneBuilder(rig)
+    CarMesh.prepare(CarDimensions.AYLA, options.model, options.paint, options.carOpacity)?.join()
+    fun add(name: String, left: Boolean, alert: BlindSpotAlert, vararg traffic: SyntheticScene.Traffic) {
+        export.picture("lane-$name", traffic.toList()) { SyntheticScene(rig, open = true) }
+        val state = VehicleState(leftIndicator = left, rightIndicator = !left)
+        export.add("blind-$name", "lane-$name", 1024, 600, builder.build(1024, 600, if (left) MainView.LEFT else MainView.RIGHT, Orbit(), state, options, true, alert))
+    }
+    add("clear", true, BlindSpotAlert.NONE)
+    add("behind", true, BlindSpotAlert.PRESENT, SyntheticScene.Traffic(-2.7, -6.0))
+    add("beside", false, BlindSpotAlert.DANGER, SyntheticScene.Traffic(2.1, -2.6, bike = true, color = 0xb02a2a))
+    add("closing", true, BlindSpotAlert.DANGER, SyntheticScene.Traffic(-2.0, -5.2, bike = true, color = 0x2a5fb0))
+}
+
 /** Files for the original app, and where its own code has to find some road points if it reads them correctly. */
 private fun original(dir: File, rig: CameraRig) {
     for ((name, bytes) in VendorConfig.write(CalibrationData(rig.car, MatLayout(), rig, measured = true))) File(dir, name).writeBytes(bytes)
@@ -115,9 +134,9 @@ private fun original(dir: File, rig: CameraRig) {
     File(dir, "expected.json").writeText(expected.toString())
 }
 
-private fun image(scene: SyntheticScene, file: File) {
+private fun image(scene: SyntheticScene, file: File, traffic: List<SyntheticScene.Traffic> = emptyList()) {
     val img = BufferedImage(2560, 1440, BufferedImage.TYPE_INT_RGB)
-    img.setRGB(0, 0, 2560, 1440, scene.renderGrid(2560, 1440), 0, 2560)
+    img.setRGB(0, 0, 2560, 1440, scene.renderGrid(2560, 1440, traffic = traffic), 0, 2560)
     ImageIO.write(img, "png", file)
 }
 
@@ -128,9 +147,9 @@ private class Export(private val out: File) {
     private val known = java.util.IdentityHashMap<Mesh, Int>()
 
     /** Keeps the picture of an earlier run. */
-    fun picture(name: String, scene: () -> SyntheticScene) {
+    fun picture(name: String, traffic: List<SyntheticScene.Traffic> = emptyList(), scene: () -> SyntheticScene) {
         val file = File(out, "$name.png")
-        if (!file.exists()) image(scene(), file)
+        if (!file.exists()) image(scene(), file, traffic)
     }
 
     private fun index(m: Mesh) = known.getOrPut(m) {

@@ -31,6 +31,7 @@ keempat kameranya. Tombol **Ukuran Ayla 1.2 R** di jendela Ukuran mengisi angkan
 - Lampu di model ikut menyala: sein berkedip (depan, belakang, spion) dan lampu mundur, dengan cahaya di aspal supaya terlihat juga dari atas.
 - Pelat nomor sendiri di depan dan belakang: nomor, masa berlaku, hitam atau putih (Setelan → Tampilan). Hanya disimpan di perangkat.
 - Model mobil Daihatsu Ayla 1.2 R (2017) oranye metalik, atau hatchback polos; tujuh warna, bisa transparan (Setelan → Tampilan).
+- **Tampilan blind spot** saat sein menyala, dan deteksi kendaraan di samping belakang sebagai opsi (lihat [Blind spot](#blind-spot)).
 - Terbuka sendiri saat mundur, sein, hazard, pintu terbuka, atau ada rintangan dekat (bisa diatur).
 - **Kalibrasi tanpa kain**: posisi keempat kamera dihitung dari tekstur jalan.
 - **Tukar config dengan aplikasi asli**: kalibrasi, tabel lensa, dan pengaturan lama bisa diimpor sekali tekan; hasil baru bisa diekspor.
@@ -79,6 +80,33 @@ Langkah pertama setelah terpasang:
 Pilih **360 Viewer** sebagai *navigation app* (atau aplikasi tombol) di pengaturan head unit. Tekan sekali untuk membuka;
 tekan lagi selagi tampil untuk kembali ke aplikasi sebelumnya. Dari layar Setelan atau kalibrasi, tekanan pertama
 kembali ke tampilan 360. Ini berlaku untuk semua cara meluncurkan aplikasi, termasuk Tasker (*Launch App*).
+
+## Blind spot
+
+![tampilan blind spot](docs/images/blindspot.jpg)
+
+**Tampilan.** Selama sein menyala, kamera sisi itu melihat ke samping belakang seperti spion. Garis di jalan menandai jalur
+di samping mobil: merah sampai 1 m di belakang bemper, kuning sampai 3 m, hijau sampai 5 m. Ketuk tombol Kiri/Kanan untuk
+pindah ke tampilan roda. Bisa dimatikan di *Setelan → Blind spot*; tampilan samping yang biasa lalu dipakai lagi.
+
+**Deteksi (eksperimental, bawaan mati).** Selama sein menyala, aplikasi mencari kendaraan di samping mobil sampai beberapa
+meter di belakang bemper: kuning berarti ada kendaraan di belakang samping, merah (dan dua bunyi pendek) berarti kendaraan ada di samping
+atau sedang mendekat. Perlu kalibrasi, dan *Saat lampu sein menyala* harus aktif supaya tampilannya terbuka sendiri.
+
+Cara kerjanya: semua yang diam bergerak mundur melewati mobil yang melaju. Titik di gambar yang tetap di tempatnya atau
+maju berarti ikut melaju. Tidak perlu data kecepatan dari mobil, dan tidak ada gambar yang disimpan atau dikirim.
+
+Batasnya:
+
+- **Tidak ada peringatan bukan berarti aman.** Tetap cek spion dan menoleh.
+- Jangkauannya pendek. Motor yang menyusul baru terdeteksi sekitar 1–2 m di belakang bemper, mobil sekitar 2–4 m. Kendaraan
+  yang jauh lebih cepat terdeteksi terlambat.
+- Gelap, hujan, dan lensa kotor bisa membuat kendaraan terlewat atau memicu alarm palsu. Kalau gambarnya terlalu gelap, aplikasi
+  menulis bahwa deteksi tidak bekerja.
+- Pagar jalan dengan tiang berulang dan bayangan yang tajam juga bisa memicu alarm palsu.
+- Baru diuji dengan adegan buatan komputer, belum di jalan sungguhan.
+
+Untuk mencobanya tanpa jalan: nyalakan *Mode demo* dan deteksinya, lalu tirukan sein di *Setelan → Diagnostik*.
 
 ## Kalibrasi tanpa kain
 
@@ -181,6 +209,7 @@ Belum terbukti di mobil:
 
 - terbuka sendiri saat mundur dan sein setelah menggantikan aplikasi asli, dan arah garis setir (bisa dibalik di setelan);
 - kecepatan hitungan kalibrasi di prosesor AC8257;
-- kalibrasi tanpa kain di aspal sungguhan.
+- kalibrasi tanpa kain di aspal sungguhan;
+- deteksi blind spot: ketepatannya di jalan, dan kecepatan hitungannya di prosesor AC8257.
 
 Rincian hasil bongkaran ada di [docs/REVERSE_ENGINEERING.md](docs/REVERSE_ENGINEERING.md).

@@ -16,6 +16,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
+import com.viewer360.core.CameraId
 import com.viewer360.core.CameraRig
 import com.viewer360.core.CarDimensions
 import com.viewer360.core.CarPose
@@ -26,6 +27,9 @@ import java.util.Random
 
 /** Fills a [SurfaceTexture] with the combined 2x2 picture. All methods are called on the main thread. */
 interface FrameSource {
+    /** When the latest picture was taken, for generated ones that do not keep up with the real time. */
+    val pictureTimeMs: Long? get() = null
+
     fun start(target: SurfaceTexture)
     fun stop()
 }
@@ -204,6 +208,81 @@ class DemoFrameSource(private val rig: CameraRig, private val grid: GridLayout, 
     private companion object {
         const val WIDTH = 1920
         const val HEIGHT = 1080
+    }
+}
+
+/** A generated drive with a motorcycle and a car that come up from behind on [side], for trying the blind spot warning. */
+class DemoTrafficSource(rig: CameraRig, private val grid: GridLayout, private val side: CameraId) : FrameSource {
+    @Volatile
+    override var pictureTimeMs: Long? = 0L
+        private set
+
+    private val scene = SyntheticScene(rig, open = true)
+    private var surface: Surface? = null
+    private var thread: Thread? = null
+
+    override fun start(target: SurfaceTexture) {
+        target.setDefaultBufferSize(WIDTH, HEIGHT)
+        val s = Surface(target)
+        surface = s
+        thread = Thread({
+            val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+            var time = 0.0
+            var last = SystemClock.uptimeMillis()
+            while (!Thread.currentThread().isInterrupted && s.isValid) {
+                val y = SPEED * time
+                val pixels = scene.renderGrid(WIDTH, HEIGHT, grid, CarPose(0.0, y), listOf(vehicle(time, y)))
+                try {
+                    val canvas = s.lockCanvas(null)
+                    bitmap.setPixels(pixels, 0, WIDTH, 0, 0, WIDTH, HEIGHT)
+                    canvas.drawBitmap(bitmap, 0f, 0f, null)
+                    pictureTimeMs = (time * 1000).toLong()
+                    s.unlockCanvasAndPost(canvas)
+                    Thread.sleep(20)
+                } catch (e: InterruptedException) {
+                    return@Thread
+                } catch (e: IllegalArgumentException) {
+                    return@Thread // stopped meanwhile
+                } catch (e: IllegalStateException) {
+                    return@Thread
+                }
+                val now = SystemClock.uptimeMillis()
+                // Slow devices see slow motion instead of jumps.
+                time += minOf((now - last) / 1000.0, LONGEST_STEP)
+                last = now
+            }
+        }, "demo-traffic").also { it.start() }
+    }
+
+    /** Comes closer, stays beside the car for a while and overtakes. Then it is the other one's turn. */
+    private fun vehicle(time: Double, y: Double): SyntheticScene.Traffic {
+        val t = time % ROUND
+        val bike = (time / ROUND).toInt() % 2 == 0
+        val ahead = when {
+            t < 2.5 -> -9.8 + t * 2.8
+            t < 5.5 -> -2.8
+            else -> -2.8 + (t - 5.5) * 3.5
+        }
+        val beside = if (bike) 2.0 else 2.8
+        return SyntheticScene.Traffic(if (side == CameraId.LEFT) -beside else beside, y + ahead, bike, if (bike) 0xb02a2a else 0x8c9299)
+    }
+
+    override fun stop() {
+        thread?.interrupt()
+        thread?.join(3000)
+        thread = null
+        surface?.release()
+        surface = null
+    }
+
+    private companion object {
+        const val WIDTH = 1280
+        const val HEIGHT = 720
+
+        /** Metres per second. */
+        const val SPEED = 8.0
+        const val ROUND = 9.0
+        const val LONGEST_STEP = 0.1
     }
 }
 

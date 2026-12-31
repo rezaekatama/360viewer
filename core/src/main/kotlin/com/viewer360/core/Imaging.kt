@@ -41,11 +41,11 @@ class FrameSet(val images: Map<CameraId, GrayImage>) {
     operator fun get(id: CameraId) = images.getValue(id)
 
     companion object {
-        /** Splits a combined picture, given as packed RGB, into the four cameras. */
-        fun fromGrid(rgb: IntArray, width: Int, height: Int, layout: GridLayout): FrameSet {
+        /** Splits a combined picture, given as packed RGB, into the cameras. */
+        fun fromGrid(rgb: IntArray, width: Int, height: Int, layout: GridLayout, wanted: Collection<CameraId> = CameraId.entries): FrameSet {
             val w = width / 2
             val h = height / 2
-            return FrameSet(CameraId.entries.associateWith { id ->
+            return FrameSet(wanted.associateWith { id ->
                 val q = layout.quadrants[id.ordinal]
                 val x0 = q % 2 * w
                 val y0 = q / 2 * h
@@ -80,17 +80,19 @@ internal object PointTracker {
     private const val CELL = 24
     private const val MIN_CORNER = 12.0
 
-    /** At most one point per [CELL] square, spread over everything [usable] accepts. */
-    fun detect(img: GrayImage, usable: (Double, Double) -> Boolean): List<DoubleArray> {
+    fun detect(img: GrayImage, usable: (Double, Double) -> Boolean) = detect(img, CELL, usable)
+
+    /** At most one point per square of [cell] pixels, spread over everything [usable] accepts. */
+    fun detect(img: GrayImage, cell: Int, usable: (Double, Double) -> Boolean): List<DoubleArray> {
         val out = ArrayList<DoubleArray>()
         val r = 3
-        for (cy in RADIUS + 2 until img.height - RADIUS - 2 - CELL step CELL) {
-            for (cx in RADIUS + 2 until img.width - RADIUS - 2 - CELL step CELL) {
-                if (!usable(cx + CELL / 2.0, cy + CELL / 2.0)) continue
+        for (cy in RADIUS + 2 until img.height - RADIUS - 2 - cell step cell) {
+            for (cx in RADIUS + 2 until img.width - RADIUS - 2 - cell step cell) {
+                if (!usable(cx + cell / 2.0, cy + cell / 2.0)) continue
                 var best = 0.0
                 var bx = 0
                 var by = 0
-                for (y in cy until cy + CELL step 2) for (x in cx until cx + CELL step 2) {
+                for (y in cy until cy + cell step 2) for (x in cx until cx + cell step 2) {
                     var xx = 0.0
                     var yy = 0.0
                     var xy = 0.0
@@ -117,6 +119,47 @@ internal object PointTracker {
         val q = flow(a, b, p[0], p[1]) ?: return@mapNotNull null
         val back = flow(b, a, q[0], q[1]) ?: return@mapNotNull null
         if (hypot(back[0] - p[0], back[1] - p[1]) > 0.4) null else Track(p[0], p[1], q[0], q[1])
+    }
+
+    /** How much the surroundings of a followed point have changed, as a fraction of their contrast. */
+    fun change(a: GrayImage, b: GrayImage, t: Track): Double {
+        val n = (2 * RADIUS + 1) * (2 * RADIUS + 1)
+        if (!a.inside(t.x0, t.y0, RADIUS + 1.0) || !b.inside(t.x1, t.y1, RADIUS + 1.0)) return 1.0
+        val p = DoubleArray(n)
+        val q = DoubleArray(n)
+        var k = 0
+        for (v in -RADIUS..RADIUS) for (u in -RADIUS..RADIUS) {
+            p[k] = a.at(t.x0 + u, t.y0 + v).toDouble()
+            q[k++] = b.at(t.x1 + u, t.y1 + v).toDouble()
+        }
+        val mp = p.average()
+        val mq = q.average()
+        var contrast = 0.0
+        var difference = 0.0
+        for (i in 0 until n) {
+            val c = p[i] - mp
+            val d = c - (q[i] - mq)
+            contrast += c * c; difference += d * d
+        }
+        return sqrt(difference / maxOf(1e-6, contrast))
+    }
+
+    /**
+     * How well a point can be told from its neighbours in the worst direction compared to the best one, 0..1. Close to 0
+     * on a straight line, where following only notices movement across it.
+     */
+    fun distinctness(img: GrayImage, x: Double, y: Double): Double {
+        if (!img.inside(x, y, RADIUS + 1.0)) return 0.0
+        var xx = 0.0
+        var yy = 0.0
+        var xy = 0.0
+        for (v in -RADIUS..RADIUS) for (u in -RADIUS..RADIUS) {
+            val gx = (img.at(x + u + 1, y + v) - img.at(x + u - 1, y + v)) / 2.0
+            val gy = (img.at(x + u, y + v + 1) - img.at(x + u, y + v - 1)) / 2.0
+            xx += gx * gx; yy += gy * gy; xy += gx * gy
+        }
+        val root = sqrt((xx - yy) * (xx - yy) + 4 * xy * xy)
+        return (xx + yy - root) / maxOf(1e-6, xx + yy + root)
     }
 
     private fun flow(a: Pyramid, b: Pyramid, x: Double, y: Double): DoubleArray? {

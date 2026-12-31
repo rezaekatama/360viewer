@@ -65,6 +65,44 @@ object Guides {
         return b.build()
     }
 
+    /** The lane beside the car, with marks 1, 3 and 5 m behind the rear bumper. */
+    fun blindSpot(car: CarDimensions, side: CameraId): Mesh {
+        val b = ColorMeshBuilder()
+        val zone = BlindSpotZone(car, side)
+        val inner = BlindSpotZone.NEAR
+        val outer = BlindSpotZone.FAR
+        val end = -car.halfLength - 5.0
+        fun strip(x0: Double, x1: Double, y0: Double, y1: Double, n: Int, along: Boolean, color: Rgba) {
+            for (i in 0 until n) {
+                val s = i.toDouble() / n
+                val e = (i + 1.0) / n
+                if (along) b.quad(zone.at(x0, y0 + (y1 - y0) * s, LIFT), zone.at(x1, y0 + (y1 - y0) * s, LIFT), zone.at(x1, y0 + (y1 - y0) * e, LIFT), zone.at(x0, y0 + (y1 - y0) * e, LIFT), color)
+                else b.quad(zone.at(x0 + (x1 - x0) * s, y0, LIFT), zone.at(x0 + (x1 - x0) * e, y0, LIFT), zone.at(x0 + (x1 - x0) * e, y1, LIFT), zone.at(x0 + (x1 - x0) * s, y1, LIFT), color)
+            }
+        }
+        for ((from, to, color) in listOf(Triple(zone.front, -car.halfLength - 1.0, RED), Triple(-car.halfLength - 1.0, -car.halfLength - 3.0, YELLOW), Triple(-car.halfLength - 3.0, end, GREEN))) {
+            for (x in doubleArrayOf(inner, outer)) strip(x - LINE / 2, x + LINE / 2, from, to, 16, true, color)
+            // Further away the marks have to be wider to look alike.
+            val wide = LINE * (1 + 0.25 * (-car.halfLength - to))
+            strip(inner, outer, to + wide, to - wide, 12, false, color)
+        }
+        return b.build()
+    }
+
+    /** The same lane as an area, when a vehicle has been noticed in it. */
+    fun blindSpotAlert(car: CarDimensions, side: CameraId, alert: BlindSpotAlert): Mesh {
+        val b = ColorMeshBuilder()
+        val zone = BlindSpotZone(car, side)
+        val color = (if (alert == BlindSpotAlert.DANGER) RED else YELLOW).alpha(0.42f)
+        val columns = 6
+        val rows = 24
+        fun at(c: Int, r: Int) = zone.at(
+            BlindSpotZone.NEAR + (BlindSpotZone.FAR - BlindSpotZone.NEAR) * c / columns, zone.front + (zone.back - zone.front) * r / rows, LIFT * 1.5,
+        )
+        for (r in 0 until rows) for (c in 0 until columns) b.quad(at(c, r), at(c + 1, r), at(c + 1, r + 1), at(c, r + 1), color)
+        return b.build()
+    }
+
     /**
      * Parking-sensor echo arcs. [distances] holds twelve values in metres, negative meaning no echo:
      * six across the front from left to right, then six across the rear from left to right.

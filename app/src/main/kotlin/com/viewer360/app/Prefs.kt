@@ -62,7 +62,11 @@ class Prefs(context: Context) {
             NumberPlate.cleanExpiry(raw.getString(PLATE_EXPIRY, null).orEmpty()).orEmpty(),
             number(PLATE_COLOUR, 0) == 1,
         ),
+        blindSpotView = raw.getBoolean(BLIND_VIEW, true),
     )
+
+    val blindSpotDetection get() = raw.getBoolean(BLIND_DETECTION, false)
+    val blindSpotSound get() = raw.getBoolean(BLIND_SOUND, true)
 
     /** Has the car model ready before it is needed. */
     fun prepareCar() = sceneOptions(false).let { CarMesh.prepare(calibration.car, it.model, it.paint, it.carOpacity) }
@@ -173,6 +177,9 @@ class Prefs(context: Context) {
         const val PLATE = "plate"
         const val PLATE_EXPIRY = "plate_expiry"
         const val PLATE_COLOUR = "plate_colour"
+        const val BLIND_VIEW = "blind_view"
+        const val BLIND_DETECTION = "blind_detection"
+        const val BLIND_SOUND = "blind_sound"
         const val ON_TURN = "on_turn"
         const val ON_HAZARD = "on_hazard"
         const val ON_DOOR = "on_door"

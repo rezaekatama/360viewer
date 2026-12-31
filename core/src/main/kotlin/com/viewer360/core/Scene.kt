@@ -33,6 +33,8 @@ data class SceneOptions(
     val paint: Rgba = Rgba(0.78f, 0.80f, 0.83f),
     val carOpacity: Float = 1f,
     val plate: NumberPlate = NumberPlate(),
+    /** With a turn signal on, look back along that side like a door mirror. */
+    val blindSpotView: Boolean = true,
 )
 
 /** Direction and distance of the virtual camera in the 3D view. */
@@ -78,7 +80,7 @@ class SceneBuilder(rig: CameraRig) {
     private val flat = HashMap<Any, Pair<FlatView, Mesh>>()
     private val overlays = LinkedHashMap<Any, Mesh>()
 
-    fun build(width: Int, height: Int, view: MainView, orbit: Orbit, car: VehicleState, options: SceneOptions, blinkOn: Boolean = true): List<PaneScene> {
+    fun build(width: Int, height: Int, view: MainView, orbit: Orbit, car: VehicleState, options: SceneOptions, blinkOn: Boolean = true, alert: BlindSpotAlert = BlindSpotAlert.NONE): List<PaneScene> {
         val panes = ArrayList<PaneScene>()
         val main: Pane
         if (options.layout == ScreenLayout.FULL) {
@@ -90,10 +92,10 @@ class SceneBuilder(rig: CameraRig) {
             val gap = 2
             val bird = Pane(if (left) 0 else width - birdWidth, 0, birdWidth, height)
             main = Pane(if (left) birdWidth + gap else 0, 0, width - birdWidth - gap, height)
-            panes += PaneScene(bird, birdDraws(bird, view, car, options, blinkOn))
+            panes += PaneScene(bird, birdDraws(bird, view, car, options, blinkOn, alert))
         }
         when (view) {
-            MainView.THREE_D -> panes += PaneScene(main, orbitDraws(main, orbit, car, options, blinkOn))
+            MainView.THREE_D -> panes += PaneScene(main, orbitDraws(main, orbit, car, options, blinkOn, alert))
             MainView.WIDTH -> {
                 val half = main.width / 2
                 val l = Pane(main.x, main.y, half - 1, main.height)
@@ -101,7 +103,14 @@ class SceneBuilder(rig: CameraRig) {
                 panes += PaneScene(l, flatDraws(l, ViewSpec(CameraId.LEFT, Lens.PINHOLE, 66.0, yawOffsetDeg = 50.0, pitchDeg = 32.0), view, car, options))
                 panes += PaneScene(r, flatDraws(r, ViewSpec(CameraId.RIGHT, Lens.PINHOLE, 66.0, yawOffsetDeg = -50.0, pitchDeg = 32.0), view, car, options))
             }
-            else -> panes += PaneScene(main, flatDraws(main, specFor(view, options.alternate), view, car, options))
+            else -> {
+                val side = car.signalledSide?.takeIf { options.blindSpotView && !options.alternate && view == (if (it == CameraId.LEFT) MainView.LEFT else MainView.RIGHT) }
+                panes += PaneScene(
+                    main,
+                    if (side != null) blindSpotDraws(main, side, options, alert)
+                    else flatDraws(main, specFor(view, options.alternate), view, car, options),
+                )
+            }
         }
         return panes
     }
@@ -111,6 +120,21 @@ class SceneBuilder(rig: CameraRig) {
         MainView.LEFT -> if (alternate) ViewSpec(CameraId.LEFT, Lens.PINHOLE, 88.0, 40.0, 38.0) else ViewSpec(CameraId.LEFT, Lens.PANORAMA, 126.0, pitchDeg = 46.0)
         MainView.RIGHT -> if (alternate) ViewSpec(CameraId.RIGHT, Lens.PINHOLE, 88.0, -40.0, 38.0) else ViewSpec(CameraId.RIGHT, Lens.PANORAMA, 126.0, pitchDeg = 46.0)
         else -> if (alternate) ViewSpec(CameraId.FRONT, Lens.RAW) else ViewSpec(CameraId.FRONT, Lens.PANORAMA, 126.0, pitchDeg = 36.0)
+    }
+
+    private fun blindSpotDraws(pane: Pane, side: CameraId, o: SceneOptions, alert: BlindSpotAlert): List<Draw> {
+        val spec = ViewSpec(side, Lens.PINHOLE, 84.0, if (side == CameraId.LEFT) -48.0 else 48.0, 27.0)
+        val (fv, mesh) = flatView(spec, pane, o.mirrorRear)
+        fun onGround(key: Any, make: () -> Mesh) = Draw(cached(listOf(key, side, pane, o.mirrorRear)) { make().mapPositions(fv::project) }, Mat4.IDENTITY, Blend.ALPHA)
+        return buildList {
+            add(Draw(mesh, Mat4.IDENTITY, Blend.ADD, camera = side))
+            if (alert != BlindSpotAlert.NONE) add(onGround(alert) { Guides.blindSpotAlert(rig.car, side, alert) })
+            add(onGround("lane") { Guides.blindSpot(rig.car, side) })
+        }
+    }
+
+    private fun flatView(spec: ViewSpec, pane: Pane, mirrored: Boolean) = flat.getOrPut(listOf(spec, pane.width, pane.height, mirrored)) {
+        FlatView(spec, rig, pane.aspect, mirrored).let { it to it.mesh() }
     }
 
     private fun wheelAngle(car: VehicleState, o: SceneOptions) =
@@ -141,13 +165,15 @@ class SceneBuilder(rig: CameraRig) {
     }
 
     /** From the ground up: shade, light of the lamps, guide lines, car, and the halos of the lamps. */
-    private fun scenery(m: FloatArray, eye: FloatArray, view: MainView, car: VehicleState, o: SceneOptions, blinkOn: Boolean): List<Draw> {
+    private fun scenery(m: FloatArray, eye: FloatArray, view: MainView, car: VehicleState, o: SceneOptions, blinkOn: Boolean, alert: BlindSpotAlert): List<Draw> {
         val look = appearance(car, o, blinkOn)
         val lit = look.leftIndicator || look.rightIndicator || look.reversing
         return buildList {
             addAll(surround(m))
             add(shadow(m))
             if (lit) add(Draw(cached(listOf("shine", look.leftIndicator, look.rightIndicator, look.reversing)) { LampGlow.road(rig.car, look) }, m, Blend.ADD))
+            val side = car.signalledSide
+            if (side != null && alert != BlindSpotAlert.NONE) add(Draw(cached(listOf(alert, side)) { Guides.blindSpotAlert(rig.car, side, alert) }, m, Blend.ALPHA))
             for (g in groundOverlays(view, car, o)) add(Draw(g, m, Blend.ALPHA))
             addAll(carDraws(m, look, eye))
             if (lit) addAll(LampGlow.halos(rig.car, look, m, eye, ::cached))
@@ -201,16 +227,16 @@ class SceneBuilder(rig: CameraRig) {
         return out
     }
 
-    private fun birdDraws(pane: Pane, view: MainView, car: VehicleState, o: SceneOptions, blinkOn: Boolean): List<Draw> {
+    private fun birdDraws(pane: Pane, view: MainView, car: VehicleState, o: SceneOptions, blinkOn: Boolean, alert: BlindSpotAlert): List<Draw> {
         val halfH = maxOf(rig.car.halfLength + 2.3, (rig.car.halfWidth + 1.9) / pane.aspect)
         val m = Mat4.multiply(
             Mat4.ortho(halfH * pane.aspect, halfH, 1.0, 40.0),
             Mat4.lookAt(V3(0.0, 0.0, 20.0), V3(0.0, 0.0, 0.0), V3(0.0, 1.0, 0.0)),
         )
-        return scenery(m, floatArrayOf(0f, 0f, 1f, 0f), view, car, o, blinkOn)
+        return scenery(m, floatArrayOf(0f, 0f, 1f, 0f), view, car, o, blinkOn, alert)
     }
 
-    private fun orbitDraws(pane: Pane, orbit: Orbit, car: VehicleState, o: SceneOptions, blinkOn: Boolean): List<Draw> {
+    private fun orbitDraws(pane: Pane, orbit: Orbit, car: VehicleState, o: SceneOptions, blinkOn: Boolean, alert: BlindSpotAlert): List<Draw> {
         val az = Math.toRadians(orbit.azimuthDeg)
         val el = Math.toRadians(orbit.elevationDeg)
         val target = V3(0.0, 0.0, 0.4)
@@ -223,14 +249,12 @@ class SceneBuilder(rig: CameraRig) {
             Mat4.perspective(2 * Math.toDegrees(atan(tan(Math.toRadians(if (pane.aspect > 1) 26.0 else 35.0)) / lens)), pane.aspect, 1.5, distance + SurroundModel.radius(rig.car) + 5),
             Mat4.lookAt(eye, target, V3(0.0, 0.0, 1.0)),
         )
-        return scenery(m, floatArrayOf(eye.x.toFloat(), eye.y.toFloat(), eye.z.toFloat(), 1f), MainView.THREE_D, car, o, blinkOn)
+        return scenery(m, floatArrayOf(eye.x.toFloat(), eye.y.toFloat(), eye.z.toFloat(), 1f), MainView.THREE_D, car, o, blinkOn, alert)
     }
 
     private fun flatDraws(pane: Pane, spec: ViewSpec, view: MainView, car: VehicleState, o: SceneOptions): List<Draw> {
         val mirrored = spec.camera == CameraId.REAR && o.mirrorRear
-        val (fv, mesh) = flat.getOrPut(listOf(spec, pane.width, pane.height, mirrored)) {
-            FlatView(spec, rig, pane.aspect, mirrored).let { it to it.mesh() }
-        }
+        val (fv, mesh) = flatView(spec, pane, mirrored)
         val draws = ArrayList<Draw>()
         draws += Draw(mesh, Mat4.IDENTITY, Blend.ADD, camera = spec.camera)
         // The path only makes sense in the direction of travel or along the sides in the width view.
