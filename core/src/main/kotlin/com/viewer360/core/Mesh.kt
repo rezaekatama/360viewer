@@ -20,27 +20,35 @@ data class Rgba(val r: Float, val g: Float, val b: Float, val a: Float = 1f) {
 
 /** Collects coloured quads and triangles in world space. */
 class ColorMeshBuilder {
-    private val v = ArrayList<Float>()
-    private val idx = ArrayList<Short>()
+    private var v = FloatArray(7 * 256)
+    private var idx = ShortArray(3 * 256)
     private var count = 0
+    private var used = 0
 
     fun vertex(p: V3, c: Rgba): Int {
-        v.add(p.x.toFloat()); v.add(p.y.toFloat()); v.add(p.z.toFloat())
-        v.add(c.r); v.add(c.g); v.add(c.b); v.add(c.a)
+        var o = count * 7
+        if (o == v.size) v = v.copyOf(v.size * 2)
+        v[o++] = p.x.toFloat(); v[o++] = p.y.toFloat(); v[o++] = p.z.toFloat()
+        v[o++] = c.r; v[o++] = c.g; v[o++] = c.b; v[o] = c.a
         return count++
     }
 
-    fun triangle(a: V3, b: V3, c: V3, col: Rgba) {
-        val i = vertex(a, col); vertex(b, col); vertex(c, col)
-        for (k in 0..2) idx.add((i + k).toShort())
+    /** Connects three vertices returned by [vertex]. */
+    fun face(a: Int, b: Int, c: Int) {
+        if (used == idx.size) idx = idx.copyOf(idx.size * 2)
+        idx[used++] = a.toShort(); idx[used++] = b.toShort(); idx[used++] = c.toShort()
     }
+
+    fun triangle(a: V3, b: V3, c: V3, col: Rgba) = face(vertex(a, col), vertex(b, col), vertex(c, col))
 
     fun quad(a: V3, b: V3, c: V3, d: V3, col: Rgba, colFar: Rgba = col) {
-        val i = vertex(a, col); vertex(b, col); vertex(c, colFar); vertex(d, colFar)
-        for (k in intArrayOf(0, 1, 2, 0, 2, 3)) idx.add((i + k).toShort())
+        val i = vertex(a, col)
+        vertex(b, col); vertex(c, colFar); vertex(d, colFar)
+        face(i, i + 1, i + 2)
+        face(i, i + 2, i + 3)
     }
 
-    fun build() = Mesh(VertexFormat.COLORED, v.toFloatArray(), idx.toShortArray())
+    fun build() = Mesh(VertexFormat.COLORED, v.copyOf(count * 7), idx.copyOf(used))
 }
 
 /** Re-expresses a world-space coloured mesh in screen space through [map]; triangles that leave the view are dropped. */

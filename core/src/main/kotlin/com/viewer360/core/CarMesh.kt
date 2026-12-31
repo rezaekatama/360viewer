@@ -1,10 +1,18 @@
 package com.viewer360.core
 
+import kotlin.concurrent.thread
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+enum class CarModel {
+    /** Plain hatchback in whatever proportions the car has. */
+    GENERIC,
+    AYLA,
+}
+
 data class CarAppearance(
+    val model: CarModel = CarModel.GENERIC,
     val paint: Rgba = Rgba(0.78f, 0.80f, 0.83f),
     /** 1 = solid, lower values let the ground show through. */
     val opacity: Float = 1f,
@@ -16,7 +24,7 @@ data class CarAppearance(
     val wheelAngleDeg: Double = 0.0,
 )
 
-/** Simple car body generated from the configured dimensions, with light baked into the colours. */
+/** Car bodies generated for the configured dimensions, with light baked into the colours. */
 object CarMesh {
     private val GLASS = Rgba(0.10f, 0.13f, 0.17f)
     private val TYRE = Rgba(0.07f, 0.07f, 0.08f)
@@ -36,7 +44,57 @@ object CarMesh {
         Slice(0.985, 0.74, 0.44), Slice(1.000, 0.62, 0.36),
     )
 
-    fun build(car: CarDimensions, look: CarAppearance): Mesh {
+    private data class Body(val car: CarDimensions, val paint: Rgba, val opacity: Float)
+
+    /** The detailed body is the same for every state of the car, so the last one is kept. */
+    @Volatile
+    private var body: Pair<Body, Mesh>? = null
+    private var wanted: Body? = null
+    private var worker: Thread? = null
+
+    /**
+     * Computes the detailed body on a thread of its own, which takes a moment on a head unit. Until it is there, the
+     * generic one is shown: when reversing, the picture must not wait for the looks of the car.
+     */
+    @Synchronized
+    fun prepare(car: CarDimensions, model: CarModel, paint: Rgba, opacity: Float): Thread? {
+        val key = Body(car, paint, opacity)
+        if (model != CarModel.AYLA || body?.first == key) return null
+        wanted = key
+        worker?.let { return it }
+        return thread(name = "car body", priority = Thread.NORM_PRIORITY - 1) {
+            while (true) {
+                val next = synchronized(this) { wanted.also { wanted = null; if (it == null) worker = null } } ?: break
+                if (body?.first != next) body = next to AylaMesh(next.car, next.paint, next.opacity).body()
+            }
+        }.also { worker = it }
+    }
+
+    /** Separate meshes, so that a change of one state does not rebuild everything. [cached] keeps them by key. */
+    fun parts(car: CarDimensions, look: CarAppearance, cached: (Any, () -> Mesh) -> Mesh): List<Mesh> {
+        val body = if (look.model == CarModel.AYLA) finished(car, look) else null
+        if (body == null) return listOf(cached(look.copy(model = CarModel.GENERIC)) { build(car, look) })
+        fun ayla() = AylaMesh(car, look.paint, look.opacity)
+        val lamps = look.copy(wheelAngleDeg = 0.0, doors = Doors())
+        return buildList {
+            add(body)
+            add(cached(lamps) { ayla().lamps(look) })
+            add(cached(Triple("wheels", look.wheelAngleDeg, look.opacity)) { ayla().wheels(look.wheelAngleDeg) })
+            if (look.doors.anyOpen) {
+                add(cached(Triple(look.doors, look.paint, look.opacity)) {
+                    ColorMeshBuilder().also { doors(it, car, look, look.paint.alpha(look.opacity), 0.685, 0.40, 0.17) }.build()
+                })
+            }
+        }
+    }
+
+    private fun finished(car: CarDimensions, look: CarAppearance): Mesh? {
+        body?.let { (key, mesh) -> if (key == Body(car, look.paint, look.opacity)) return mesh }
+        prepare(car, look.model, look.paint, look.opacity)
+        return null
+    }
+
+    private fun build(car: CarDimensions, look: CarAppearance): Mesh {
         val b = ColorMeshBuilder()
         val paint = look.paint.alpha(look.opacity)
         val h = car.height
@@ -151,7 +209,10 @@ object CarMesh {
         }
     }
 
-    private fun doors(b: ColorMeshBuilder, car: CarDimensions, look: CarAppearance, paint: Rgba) {
+    /** [front], [middle] and [back] are where the doors begin and end, as fractions of the length from the rear. */
+    private fun doors(
+        b: ColorMeshBuilder, car: CarDimensions, look: CarAppearance, paint: Rgba, front: Double = 0.615, middle: Double = 0.40, back: Double = 0.22,
+    ) {
         val h = car.height
         fun y(f: Double) = -car.halfLength + f * car.length
         fun leaf(side: Double, hinge: Double, end: Double) {
@@ -164,10 +225,10 @@ object CarMesh {
             b.quad(p(hinge - 0.02, 0.60), p(end, 0.60), p(end, 0.93, -0.18), p(hinge - 0.06, 0.93, -0.18), GLASS.alpha(0.8f))
         }
         val d = look.doors
-        if (d.frontLeft) leaf(-1.0, 0.615, 0.41)
-        if (d.frontRight) leaf(1.0, 0.615, 0.41)
-        if (d.rearLeft) leaf(-1.0, 0.40, 0.22)
-        if (d.rearRight) leaf(1.0, 0.40, 0.22)
+        if (d.frontLeft) leaf(-1.0, front, middle + 0.01)
+        if (d.frontRight) leaf(1.0, front, middle + 0.01)
+        if (d.rearLeft) leaf(-1.0, middle, back)
+        if (d.rearRight) leaf(1.0, middle, back)
         val w = car.halfWidth * 0.84
         if (d.hood) b.quad(V3(-w, y(0.72), h * 0.62), V3(w, y(0.72), h * 0.62), V3(w * 0.9, y(0.90), h * 1.02), V3(-w * 0.9, y(0.90), h * 1.02), paint.shaded(0.8))
         if (d.trunk) b.quad(V3(-w * 0.9, y(0.15), h * 0.66), V3(w * 0.9, y(0.15), h * 0.66), V3(w * 0.85, y(0.02), h * 1.05), V3(-w * 0.85, y(0.02), h * 1.05), paint.shaded(0.8))

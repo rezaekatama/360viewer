@@ -2,6 +2,7 @@ package com.viewer360.app
 
 import android.content.Context
 import android.graphics.SurfaceTexture
+import android.opengl.EGL14
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
@@ -19,7 +20,9 @@ import com.viewer360.core.Shaders
 import com.viewer360.core.VertexFormat
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.egl.EGLDisplay
 import javax.microedition.khronos.opengles.GL10
 
 /** Shows the scenes produced by the core module, textured with whatever [source] delivers. */
@@ -53,9 +56,29 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
 
     init {
         setEGLContextClientVersion(2)
-        setEGLConfigChooser(8, 8, 8, 0, 16, 0)
+        setEGLConfigChooser(::chooseConfig)
         setRenderer(renderer)
         renderMode = RENDERMODE_WHEN_DIRTY
+    }
+
+    /** The parts of the car model lie millimetres apart, so as much depth precision as there is. */
+    private fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+        for (depth in intArrayOf(24, 16)) {
+            val wanted = intArrayOf(
+                EGL10.EGL_RED_SIZE, 8, EGL10.EGL_GREEN_SIZE, 8, EGL10.EGL_BLUE_SIZE, 8, EGL10.EGL_DEPTH_SIZE, depth,
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL10.EGL_NONE,
+            )
+            val found = arrayOfNulls<EGLConfig>(64)
+            val count = IntArray(1)
+            if (!egl.eglChooseConfig(display, wanted, found, found.size, count)) continue
+            val value = IntArray(1)
+            // The surface is opaque: a configuration with alpha would let whatever lies behind shine through.
+            found.take(count[0]).firstOrNull {
+                egl.eglGetConfigAttrib(display, it, EGL10.EGL_RED_SIZE, value) && value[0] == 8 &&
+                    egl.eglGetConfigAttrib(display, it, EGL10.EGL_ALPHA_SIZE, value) && value[0] == 0
+            }?.let { return it }
+        }
+        error("No suitable EGL configuration")
     }
 
     override fun onResume() {

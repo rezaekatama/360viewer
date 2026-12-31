@@ -54,6 +54,11 @@
     <string name="pref_invert_steering">Balik arah garis jalur</string>
     <string name="pref_invert_steering_sum">Aktifkan jika garis membelok ke arah yang salah</string>
     <string name="pref_wheel_angle">Sudut roda maksimum (derajat)</string>
+    <string name="pref_model">Model mobil</string>
+    <string-array name="car_models">
+        <item>Daihatsu Ayla 1.2 R (2017)</item>
+        <item>Hatchback polos</item>
+    </string-array>
     <string name="pref_paint">Warna mobil</string>
     <string-array name="paints">
         <item>Perak</item>
@@ -62,6 +67,7 @@
         <item>Abu-abu</item>
         <item>Merah</item>
         <item>Biru</item>
+        <item>Oranye metalik</item>
     </string-array>
     <string name="pref_transparent">Mobil transparan</string>
 

@@ -54,6 +54,11 @@
     <string name="pref_invert_steering">Reverse the path direction</string>
     <string name="pref_invert_steering_sum">Switch on if the lines bend the wrong way</string>
     <string name="pref_wheel_angle">Maximum wheel angle (degrees)</string>
+    <string name="pref_model">Car model</string>
+    <string-array name="car_models">
+        <item>Daihatsu Ayla 1.2 R (2017)</item>
+        <item>Plain hatchback</item>
+    </string-array>
     <string name="pref_paint">Car colour</string>
     <string-array name="paints">
         <item>Silver</item>
@@ -62,6 +67,7 @@
         <item>Grey</item>
         <item>Red</item>
         <item>Blue</item>
+        <item>Orange metallic</item>
     </string-array>
     <string name="pref_transparent">Transparent car</string>
 

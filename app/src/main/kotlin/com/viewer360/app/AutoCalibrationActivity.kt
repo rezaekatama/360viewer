@@ -77,9 +77,10 @@ class AutoCalibrationActivity : ToolActivity() {
         val root = LinearLayout(this)
         view = SurroundView(this)
         val builder = SceneBuilder(shown)
+        val options = app.prefs.sceneOptions(false).copy(layout = SceneOptions().layout, showTrajectory = false, showRadar = false)
         view.scene = { w, h ->
             builder.rig = shown
-            builder.build(w, h, MainView.FRONT, Orbit(), VehicleState(), SceneOptions(showTrajectory = false, showRadar = false), true)
+            builder.build(w, h, MainView.FRONT, Orbit(), VehicleState(), options, true)
         }
         root.addView(view, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f))
         val panel = LinearLayout(this).apply {

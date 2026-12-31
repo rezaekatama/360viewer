@@ -27,6 +27,7 @@ data class SceneOptions(
     val mirrorRear: Boolean = true,
     val invertSteering: Boolean = false,
     val maxWheelAngleDeg: Double = 35.0,
+    val model: CarModel = CarModel.GENERIC,
     val paint: Rgba = Rgba(0.78f, 0.80f, 0.83f),
     val carOpacity: Float = 1f,
 )
@@ -116,6 +117,7 @@ class SceneBuilder(rig: CameraRig) {
     }
 
     private fun appearance(car: VehicleState, o: SceneOptions, blinkOn: Boolean) = CarAppearance(
+        model = o.model,
         paint = o.paint,
         opacity = o.carOpacity,
         doors = car.doors,
@@ -128,8 +130,8 @@ class SceneBuilder(rig: CameraRig) {
     /** Half-degree steps keep the overlay cache effective while the wheel is moving. */
     private fun quantize(angle: Double) = Math.round(angle * 2) / 2.0
 
-    private fun carDraw(transform: FloatArray, look: CarAppearance) =
-        Draw(cached(look) { CarMesh.build(rig.car, look) }, transform, if (look.opacity < 1f) Blend.ALPHA else Blend.NONE, depth = true)
+    private fun carDraws(transform: FloatArray, look: CarAppearance) =
+        CarMesh.parts(rig.car, look, ::cached).map { Draw(it, transform, if (look.opacity < 1f) Blend.ALPHA else Blend.NONE, depth = true) }
 
     private fun shadow(transform: FloatArray) = Draw(
         cached("shadow") {
@@ -164,7 +166,7 @@ class SceneBuilder(rig: CameraRig) {
             Mat4.ortho(halfH * pane.aspect, halfH, 1.0, 40.0),
             Mat4.lookAt(V3(0.0, 0.0, 20.0), V3(0.0, 0.0, 0.0), V3(0.0, 1.0, 0.0)),
         )
-        return surround(m) + shadow(m) + groundOverlays(view, car, o).map { Draw(it, m, Blend.ALPHA) } + carDraw(m, appearance(car, o, blinkOn))
+        return surround(m) + shadow(m) + groundOverlays(view, car, o).map { Draw(it, m, Blend.ALPHA) } + carDraws(m, appearance(car, o, blinkOn))
     }
 
     private fun orbitDraws(pane: Pane, orbit: Orbit, car: VehicleState, o: SceneOptions, blinkOn: Boolean): List<Draw> {
@@ -176,7 +178,7 @@ class SceneBuilder(rig: CameraRig) {
             Mat4.perspective(if (pane.aspect > 1) 52.0 else 70.0, pane.aspect, 0.5, orbit.distance + SurroundModel.radius(rig.car) + 5),
             Mat4.lookAt(eye, target, V3(0.0, 0.0, 1.0)),
         )
-        return surround(m) + shadow(m) + groundOverlays(MainView.THREE_D, car, o).map { Draw(it, m, Blend.ALPHA) } + carDraw(m, appearance(car, o, blinkOn))
+        return surround(m) + shadow(m) + groundOverlays(MainView.THREE_D, car, o).map { Draw(it, m, Blend.ALPHA) } + carDraws(m, appearance(car, o, blinkOn))
     }
 
     private fun flatDraws(pane: Pane, spec: ViewSpec, view: MainView, car: VehicleState, o: SceneOptions): List<Draw> {

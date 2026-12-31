@@ -62,6 +62,16 @@ fun main(args: Array<String>) {
     add("09-mats-uncalibrated", MainView.FRONT, rig = nominal, picture = "mats", options = SceneOptions(showTrajectory = false))
     add("10-street-uncalibrated", MainView.FRONT, rig = nominal, options = SceneOptions(showTrajectory = false))
     add("11-street-from-road", MainView.FRONT, rig = road.rig, options = SceneOptions(showTrajectory = false))
+    // The Ayla in its real size, as recorded from the outside and in the views of the app.
+    val small = CarDimensions(3.66, 1.60, 1.52, 2.45, 0.46, 1.27, 0.60, 0.95, 0.95)
+    val ayla = SceneOptions(ScreenLayout.FULL, model = CarModel.AYLA, paint = Rgba(0.94f, 0.33f, 0.11f), showTrajectory = false)
+    val smallRig = CameraRig.nominal(small)
+    CarMesh.prepare(small, ayla.model, ayla.paint, ayla.carOpacity)?.join()
+    for ((name, azimuth, elevation) in listOf(Triple("front", 28.0, 14.0), Triple("side", 270.0, 12.0), Triple("rear", 205.0, 18.0), Triple("nose", 0.0, 12.0), Triple("tail", 180.0, 12.0), Triple("high", 325.0, 40.0))) {
+        add("ayla-$name", MainView.THREE_D, smallRig, options = ayla, orbit = Orbit(azimuth, elevation, 5.6), w = 1280, h = 720)
+    }
+    add("ayla-app", MainView.THREE_D, smallRig, state = VehicleState(leftIndicator = true, steering = 0.7), options = ayla.copy(layout = ScreenLayout.BIRD_LEFT, showTrajectory = true), orbit = Orbit(150.0, 28.0, 6.5))
+    add("ayla-doors", MainView.THREE_D, smallRig, state = VehicleState(reversing = true, doors = Doors(frontLeft = true, rearRight = true, trunk = true)), options = ayla.copy(layout = ScreenLayout.BIRD_LEFT), orbit = Orbit(205.0, 35.0, 6.5))
     File(out, "scenes.json").writeText(
         JSONObject().put("scenes", scenes)
             .put("shaders", JSONArray(listOf(Shaders.TEXTURED_VERTEX, Shaders.TEXTURED_FRAGMENT_2D, Shaders.COLORED_VERTEX, Shaders.COLORED_FRAGMENT)))

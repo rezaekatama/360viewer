@@ -28,6 +28,7 @@ class App : Application() {
         signals.onChange = display::onVehicle
         signals.onVoiceCommand = display::onVoice
         AvmService.sync(this)
+        prefs.prepareCar()
     }
 }
 

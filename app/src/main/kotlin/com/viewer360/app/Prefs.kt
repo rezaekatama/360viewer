@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 import android.util.Log
 import com.viewer360.core.CalibrationData
 import com.viewer360.core.CameraId
+import com.viewer360.core.CarMesh
+import com.viewer360.core.CarModel
 import com.viewer360.core.GridLayout
 import com.viewer360.core.Rgba
 import com.viewer360.core.SceneOptions
@@ -50,9 +52,13 @@ class Prefs(context: Context) {
         mirrorRear = raw.getBoolean(MIRROR_REAR, true),
         invertSteering = raw.getBoolean(INVERT_STEERING, false),
         maxWheelAngleDeg = number(WHEEL_ANGLE, 35).coerceIn(5, 60).toDouble(),
-        paint = PAINTS.getOrElse(number(PAINT, 0)) { PAINTS[0] },
+        model = MODELS.getOrElse(number(MODEL, 0)) { MODELS[0] },
+        paint = PAINTS.getOrElse(number(PAINT, DEFAULT_PAINT)) { PAINTS[DEFAULT_PAINT] },
         carOpacity = if (raw.getBoolean(TRANSPARENT, false)) 0.45f else 1f,
     )
+
+    /** Has the car model ready before it is needed. */
+    fun prepareCar() = sceneOptions(false).let { CarMesh.prepare(calibration.car, it.model, it.paint, it.carOpacity) }
 
     fun triggers() = TriggerSettings(
         onTurn = raw.getBoolean(ON_TURN, true),
@@ -132,7 +138,10 @@ class Prefs(context: Context) {
         const val MIRROR_REAR = "mirror_rear"
         const val INVERT_STEERING = "invert_steering"
         const val WHEEL_ANGLE = "wheel_angle"
-        const val PAINT = "paint"
+        const val MODEL = "car_model"
+
+        /** Not "paint": opening the settings had stored the default of that one, so a new default would not show. */
+        const val PAINT = "car_paint"
         const val TRANSPARENT = "transparent"
         const val ON_TURN = "on_turn"
         const val ON_HAZARD = "on_hazard"
@@ -153,7 +162,12 @@ class Prefs(context: Context) {
         private val PAINTS = listOf(
             Rgba(0.78f, 0.80f, 0.83f), Rgba(0.96f, 0.96f, 0.95f), Rgba(0.13f, 0.13f, 0.15f),
             Rgba(0.42f, 0.44f, 0.47f), Rgba(0.72f, 0.09f, 0.10f), Rgba(0.10f, 0.27f, 0.58f),
+            Rgba(0.94f, 0.33f, 0.11f),
         )
+        const val DEFAULT_PAINT = 6
+
+        /** Same order as the string array "car_models". */
+        private val MODELS = listOf(CarModel.AYLA, CarModel.GENERIC)
     }
 }
 

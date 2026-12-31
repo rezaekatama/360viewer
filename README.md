@@ -14,10 +14,16 @@ aplikasi asli di repositori ini.
 
 Gambar di atas berasal dari adegan buatan komputer dengan kamera yang sengaja dipasang miring.
 
+![model Ayla](docs/images/ayla.jpg)
+
+Model Ayla dibuat sendiri dengan mengukur foto, tanpa logo atau model 3D milik pihak lain. Ukurannya mengikuti
+ukuran mobil di kalibrasi. Ayla 1.2 R aslinya 3,66 × 1,60 × 1,52 m dengan jarak sumbu roda 2,45 m.
+
 ## Fitur
 
 - Tampilan dari atas digabung dengan kamera depan, belakang, kiri, kanan, lebar, atau 3D yang bisa diputar.
 - Garis lintasan mengikuti setir, tampilan sensor parkir, pintu, dan lampu sein.
+- Model mobil Daihatsu Ayla 1.2 R (2017) oranye metalik, atau hatchback polos; tujuh warna, bisa transparan (Setelan → Tampilan).
 - Terbuka sendiri saat mundur, sein, hazard, pintu terbuka, atau ada rintangan dekat (bisa diatur).
 - **Kalibrasi tanpa kain**: posisi keempat kamera dihitung dari tekstur jalan.
 - **Tukar config dengan aplikasi asli**: kalibrasi, tabel lensa, dan pengaturan lama bisa diimpor sekali tekan; hasil baru bisa diekspor.

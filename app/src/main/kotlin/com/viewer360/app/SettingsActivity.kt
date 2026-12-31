@@ -75,7 +75,8 @@ class SettingsActivity : ToolActivity() {
                 number(Prefs.WHEEL_ANGLE, R.string.pref_wheel_angle, 35, 5..60)
                 switch(Prefs.RADAR, R.string.pref_radar, true)
                 switch(Prefs.MIRROR_REAR, R.string.pref_mirror_rear, true)
-                list(Prefs.PAINT, R.string.pref_paint, resources.getStringArray(R.array.paints))
+                list(Prefs.MODEL, R.string.pref_model, resources.getStringArray(R.array.car_models))
+                list(Prefs.PAINT, R.string.pref_paint, resources.getStringArray(R.array.paints), Prefs.DEFAULT_PAINT)
                 switch(Prefs.TRANSPARENT, R.string.pref_transparent, false)
             }
             category(screen, R.string.cat_trigger) {
