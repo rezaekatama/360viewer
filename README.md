@@ -52,15 +52,15 @@ Langkah pertama setelah terpasang:
 
 1. Buka aplikasinya, izinkan kamera. Kalau kalibrasi aplikasi asli ditemukan, Anda ditawari untuk memakainya.
 2. Cek apakah tombol Depan/Belakang/Kiri/Kanan menampilkan kamera yang benar. Kalau tertukar, atur di
-   *Pengaturan → Kamera*. Gambar yang terbalik seperti cermin juga diatur di situ.
+   *Setelan → Kamera*. Gambar yang terbalik seperti cermin juga diatur di situ.
 3. Lakukan kalibrasi (lihat di bawah).
 4. Di versi `standalone`, beri izin *tampil di atas aplikasi lain* supaya bisa terbuka sendiri saat mundur.
 
-*Pengaturan → Diagnosis* menampilkan sinyal yang diterima dan bisa menirukan sinyal mobil.
+*Setelan → Diagnostik* menampilkan sinyal yang diterima dan bisa menirukan sinyal mobil.
 
 ## Kalibrasi tanpa kain
 
-*Pengaturan → Kalibrasi tanpa kain*
+*Setelan → Kalibrasi tanpa kain*
 
 1. Isi **Ukuran** dulu, terutama panjang dan lebar mobil serta tinggi keempat kamera dari tanah. Skala gambar
    berasal dari tinggi kamera.
@@ -84,13 +84,13 @@ Kalau tidak berhasil, *Kalibrasi dengan kain* (empat alas hitam di sudut mobil) 
 
 ### Impor
 
-*Pengaturan → Impor dari aplikasi 360 asli* memberi tiga pilihan sumber:
+*Setelan → Impor dari aplikasi 360 asli* memberi tiga pilihan sumber:
 
 | Sumber | Yang diambil |
 |---|---|
 | **Dari aplikasi asli di head unit ini** (perlu versi `system`) | kalibrasi dari `/bhd1/3603D`, tabel lensa dari `/system/etc/aw3603D/param`, dan pengaturan buka otomatis: sein, hazard, pintu, sensor parkir, batas kecepatan, jeda, arah garis setir |
 | Folder pilihan, misalnya USB hasil menu *cadangkan* aplikasi asli | kalibrasi, dan tabel lensa kalau ada |
-| Folder aplikasi ini | sama; untuk head unit tanpa pemilih berkas, isi lewat `adb push` |
+| Folder aplikasi ini | sama; untuk head unit tanpa pemilih berkas, isi lewat `adb push` ke `/sdcard/Android/data/com.viewer360.app.system/files/3603D/` |
 
 Aplikasi asli harus tetap terpasang saat mengimpor; dinonaktifkan tidak apa-apa. Berkas APK-nya sendiri tidak berisi config,
 jadi tidak ada yang bisa diimpor dari situ.
@@ -144,6 +144,10 @@ Sudah diuji di komputer:
   meleset lebih dari 2 m menjadi di bawah 3 cm. Aspal sungguhan, bayangan, dan hujan belum diuji.
 - Config: berkas hasil ekspor dibaca oleh kode mesin aplikasi asli yang dijalankan di emulator CPU. Pemeriksaannya
   menerima semua nilai, dan titik jalan muncul paling jauh 0,7 piksel dari tempat seharusnya.
+
+Sudah diuji di emulator Android 9 (tanpa kamera dan sinyal mobil): kedua versi APK terpasang dan berjalan, gambar demo
+tampil, dan versi `system` mengimpor kalibrasi, tabel lensa, serta pengaturan dari tiruan pemasangan aplikasi asli. Ekspor, impor balik, dan kalibrasi tanpa kain
+dengan perjalanan buatan juga berhasil di sana.
 
 Belum diuji karena butuh head unit aslinya:
 
