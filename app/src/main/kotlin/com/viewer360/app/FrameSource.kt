@@ -1,0 +1,203 @@
+package com.viewer360.app
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.SurfaceTexture
+import android.hardware.camera2.CameraAccessException
+import android.hardware.camera2.CameraCaptureSession
+import android.hardware.camera2.CameraDevice
+import android.hardware.camera2.CameraManager
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.util.Log
+import android.view.Surface
+import com.viewer360.core.CameraRig
+import com.viewer360.core.GridLayout
+import com.viewer360.core.SyntheticScene
+
+/** Fills a [SurfaceTexture] with the combined 2x2 picture. All methods are called on the main thread. */
+interface FrameSource {
+    fun start(target: SurfaceTexture)
+    fun stop()
+}
+
+/** The head unit's surround camera, a single Camera2 device that delivers all four pictures in one frame. */
+class CameraFrameSource(
+    private val context: Context,
+    private val cameraId: String,
+    private val size: Pair<Int, Int>,
+    /** Called on the main thread when the camera cannot be used after several attempts. */
+    private val onFailure: (reason: String) -> Unit,
+) : FrameSource {
+    private val main = Handler(Looper.getMainLooper())
+    private val manager = context.getSystemService(CameraManager::class.java)
+    private var thread: HandlerThread? = null
+    private var worker: Handler? = null
+
+    // Touched on the worker thread only.
+    private var device: CameraDevice? = null
+    private var surface: Surface? = null
+    private var attempts = 0
+
+    override fun start(target: SurfaceTexture) {
+        target.setDefaultBufferSize(size.first, size.second)
+        val t = HandlerThread("camera").also { it.start() }
+        thread = t
+        worker = Handler(t.looper).also {
+            it.post {
+                surface = Surface(target)
+                attempts = 0
+                open()
+            }
+        }
+    }
+
+    override fun stop() {
+        val t = thread ?: return
+        worker?.removeCallbacksAndMessages(null)
+        worker?.post {
+            closeDevice()
+            surface?.release()
+            surface = null
+        }
+        t.quitSafely()
+        // The texture is released right after this returns, so the camera has to be done with it.
+        t.join(2000)
+        thread = null
+        worker = null
+    }
+
+    private fun closeDevice() {
+        device?.close()
+        device = null
+    }
+
+    @SuppressLint("MissingPermission") // checked in [unavailability] before this source is created
+    private fun open() {
+        attempts++
+        try {
+            manager.openCamera(cameraId, deviceCallback, worker)
+        } catch (e: CameraAccessException) {
+            retry("access ${e.reason}")
+        } catch (e: IllegalArgumentException) {
+            retry("unknown id")
+        } catch (e: SecurityException) {
+            retry("not permitted")
+        }
+    }
+
+    /** The camera is often still busy right after boot or while another app lets go of it. */
+    private fun retry(reason: String) {
+        Log.w(TAG, "Camera $cameraId: $reason (attempt $attempts)")
+        closeDevice()
+        if (attempts < MAX_ATTEMPTS) worker?.postDelayed(::open, RETRY_MS)
+        else main.post { if (thread != null) onFailure(reason) }
+    }
+
+    private val deviceCallback = object : CameraDevice.StateCallback() {
+        override fun onOpened(camera: CameraDevice) {
+            val s = surface
+            if (s == null) {
+                camera.close()
+                return
+            }
+            device = camera
+            try {
+                @Suppress("DEPRECATION") // the replacement needs API 28
+                camera.createCaptureSession(listOf(s), sessionCallback, worker)
+            } catch (e: CameraAccessException) {
+                retry("session ${e.reason}")
+            } catch (e: IllegalStateException) {
+                retry("closed during setup")
+            }
+        }
+
+        override fun onDisconnected(camera: CameraDevice) {
+            camera.close()
+            retry("disconnected")
+        }
+
+        override fun onError(camera: CameraDevice, error: Int) {
+            camera.close()
+            retry("error $error")
+        }
+    }
+
+    private val sessionCallback = object : CameraCaptureSession.StateCallback() {
+        override fun onConfigured(session: CameraCaptureSession) {
+            val s = surface ?: return
+            try {
+                val request = session.device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+                request.addTarget(s)
+                session.setRepeatingRequest(request.build(), null, worker)
+                attempts = 0
+            } catch (e: CameraAccessException) {
+                retry("request ${e.reason}")
+            } catch (e: IllegalStateException) {
+                retry("closed during setup")
+            }
+        }
+
+        override fun onConfigureFailed(session: CameraCaptureSession) = retry("${size.first}x${size.second} not supported")
+    }
+
+    companion object {
+        private const val MAX_ATTEMPTS = 5
+        private const val RETRY_MS = 1000L
+
+        /** Why the camera cannot be used at all, or null if it is worth trying. */
+        fun unavailability(context: Context, cameraId: String): String? {
+            if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                return context.getString(R.string.camera_no_permission)
+            }
+            // Vendor cameras may be missing from cameraIdList although they can be opened, so ask for this one directly.
+            return try {
+                context.getSystemService(CameraManager::class.java).getCameraCharacteristics(cameraId)
+                null
+            } catch (e: IllegalArgumentException) {
+                context.getString(R.string.camera_missing, cameraId)
+            } catch (e: CameraAccessException) {
+                // Disabled or temporarily gone: let the source retry and report.
+                null
+            }
+        }
+    }
+}
+
+/** A generated car park, so that everything can be tried without cameras. */
+class DemoFrameSource(private val rig: CameraRig, private val grid: GridLayout, private val scene: SyntheticScene = SyntheticScene(rig)) : FrameSource {
+    private val main = Handler(Looper.getMainLooper())
+    private var surface: Surface? = null
+
+    override fun start(target: SurfaceTexture) {
+        target.setDefaultBufferSize(WIDTH, HEIGHT)
+        val s = Surface(target)
+        surface = s
+        Thread({
+            val pixels = scene.renderGrid(WIDTH, HEIGHT, grid)
+            val bitmap = Bitmap.createBitmap(pixels, WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
+            main.post {
+                // Still the same session? The screen may have been left while this was calculating.
+                if (surface === s && s.isValid) {
+                    val canvas = s.lockCanvas(null)
+                    canvas.drawBitmap(bitmap, 0f, 0f, null)
+                    s.unlockCanvasAndPost(canvas)
+                }
+            }
+        }, "demo-picture").start()
+    }
+
+    override fun stop() {
+        surface?.release()
+        surface = null
+    }
+
+    private companion object {
+        const val WIDTH = 1920
+        const val HEIGHT = 1080
+    }
+}

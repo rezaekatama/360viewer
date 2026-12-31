@@ -1,0 +1,177 @@
+@file:Suppress("DEPRECATION", "OVERRIDE_DEPRECATION") // The framework preference screen avoids pulling in AndroidX for one list.
+
+package com.viewer360.app
+
+import android.content.Intent
+import android.content.SharedPreferences
+import android.net.Uri
+import android.os.Bundle
+import android.preference.EditTextPreference
+import android.preference.ListPreference
+import android.preference.MultiSelectListPreference
+import android.preference.Preference
+import android.preference.PreferenceCategory
+import android.preference.PreferenceFragment
+import android.preference.PreferenceGroup
+import android.preference.SwitchPreference
+import android.provider.Settings
+import android.text.InputType
+import android.widget.Toast
+import com.viewer360.core.CameraId
+
+class SettingsActivity : ToolActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        actionBar?.setDisplayHomeAsUpEnabled(true)
+        if (savedInstanceState == null) fragmentManager.beginTransaction().replace(android.R.id.content, Page()).commit()
+    }
+
+    override fun onNavigateUp(): Boolean {
+        finish()
+        return true
+    }
+
+    class Page : PreferenceFragment(), SharedPreferences.OnSharedPreferenceChangeListener {
+        private lateinit var overlay: Preference
+
+        override fun onCreate(savedInstanceState: Bundle?) {
+            super.onCreate(savedInstanceState)
+            preferenceManager.sharedPreferencesName = Prefs.FILE
+            val screen = preferenceManager.createPreferenceScreen(activity)
+            preferenceScreen = screen
+
+            category(screen, R.string.cat_tools) {
+                link(R.string.calibration) { startActivity(Intent(activity, CalibrationActivity::class.java)) }
+                link(R.string.diagnostics) { startActivity(Intent(activity, DiagnosticsActivity::class.java)) }
+            }
+            category(screen, R.string.cat_display) {
+                list(Prefs.LAYOUT, R.string.pref_layout, resources.getStringArray(R.array.layouts))
+                switch(Prefs.TRAJECTORY, R.string.pref_trajectory, true)
+                switch(Prefs.INVERT_STEERING, R.string.pref_invert_steering, false, R.string.pref_invert_steering_sum)
+                number(Prefs.WHEEL_ANGLE, R.string.pref_wheel_angle, 35, 5..60)
+                switch(Prefs.RADAR, R.string.pref_radar, true)
+                switch(Prefs.MIRROR_REAR, R.string.pref_mirror_rear, true)
+                list(Prefs.PAINT, R.string.pref_paint, resources.getStringArray(R.array.paints))
+                switch(Prefs.TRANSPARENT, R.string.pref_transparent, false)
+            }
+            category(screen, R.string.cat_trigger) {
+                switch(Prefs.SERVICE, R.string.pref_service, true)
+                overlay = link(R.string.pref_overlay) {
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}")))
+                }
+                switch(Prefs.ON_TURN, R.string.pref_on_turn, true)
+                switch(Prefs.ON_HAZARD, R.string.pref_on_hazard, true)
+                switch(Prefs.ON_DOOR, R.string.pref_on_door, true)
+                number(Prefs.RADAR_CM, R.string.pref_radar_cm, 0, 0..250)
+                number(Prefs.TURN_SPEED, R.string.pref_turn_speed, 0, 0..200)
+                number(Prefs.CLOSE_SPEED, R.string.pref_close_speed, 0, 0..200)
+                number(Prefs.REVERSE_HOLD, R.string.pref_reverse_hold, 2, 0..60)
+                number(Prefs.TURN_HOLD, R.string.pref_turn_hold, 2, 0..60)
+                list(Prefs.GPIO, R.string.pref_gpio, resources.getStringArray(R.array.gpio_modes))
+            }
+            category(screen, R.string.cat_camera) {
+                switch(Prefs.DEMO, R.string.pref_demo, false, R.string.pref_demo_sum)
+                add(EditTextPreference(activity), Prefs.CAMERA_ID, R.string.pref_camera_id) {
+                    it.setDefaultValue(Prefs.DEFAULT_CAMERA_ID)
+                    it.editText.inputType = InputType.TYPE_CLASS_TEXT
+                }
+                add(ListPreference(activity), Prefs.RESOLUTION, R.string.pref_resolution) {
+                    it.entries = Prefs.RESOLUTIONS
+                    it.entryValues = Prefs.RESOLUTIONS
+                    it.setDefaultValue(Prefs.RESOLUTIONS[0])
+                }
+                val quadrants = resources.getStringArray(R.array.quadrants)
+                val labels = mapOf(
+                    CameraId.FRONT to R.string.pref_quadrant_front, CameraId.REAR to R.string.pref_quadrant_rear,
+                    CameraId.LEFT to R.string.pref_quadrant_left, CameraId.RIGHT to R.string.pref_quadrant_right,
+                )
+                for ((id, label) in labels) list(Prefs.quadrantKey(id), label, quadrants, id.ordinal)
+                add(MultiSelectListPreference(activity), Prefs.MIRRORED, R.string.pref_mirrored) {
+                    it.entries = arrayOf(R.string.nav_front, R.string.nav_rear, R.string.nav_left, R.string.nav_right).map(::getString).toTypedArray()
+                    it.entryValues = CameraId.entries.map(CameraId::name).toTypedArray()
+                }
+            }
+            showValues(screen)
+        }
+
+        private fun category(parent: PreferenceGroup, title: Int, fill: PreferenceCategory.() -> Unit) {
+            val c = PreferenceCategory(activity)
+            c.setTitle(title)
+            parent.addPreference(c)
+            c.fill()
+        }
+
+        private fun <T : Preference> PreferenceCategory.add(p: T, key: String?, title: Int, setup: (T) -> Unit = {}): T {
+            p.key = key
+            p.setTitle(title)
+            if (p is android.preference.DialogPreference) p.setDialogTitle(title)
+            setup(p)
+            addPreference(p)
+            return p
+        }
+
+        private fun PreferenceCategory.link(title: Int, action: () -> Unit) = add(Preference(activity), null, title) {
+            it.setOnPreferenceClickListener { action(); true }
+        }
+
+        private fun PreferenceCategory.switch(key: String, title: Int, default: Boolean, summary: Int = 0) =
+            add(SwitchPreference(activity), key, title) {
+                it.setDefaultValue(default)
+                if (summary != 0) it.setSummary(summary)
+            }
+
+        /** Stores the index of the chosen entry. */
+        private fun PreferenceCategory.list(key: String, title: Int, entries: Array<String>, default: Int = 0) =
+            add(ListPreference(activity), key, title) {
+                it.entries = entries
+                it.entryValues = Array(entries.size) { i -> i.toString() }
+                it.setDefaultValue(default.toString())
+            }
+
+        private fun PreferenceCategory.number(key: String, title: Int, default: Int, range: IntRange) =
+            add(EditTextPreference(activity), key, title) {
+                it.setDefaultValue(default.toString())
+                it.editText.inputType = InputType.TYPE_CLASS_NUMBER
+                it.setOnPreferenceChangeListener { _, value ->
+                    val ok = (value as String).toIntOrNull() in range
+                    if (!ok) toast(getString(R.string.number_invalid, range.first.toString(), range.last.toString()))
+                    ok
+                }
+            }
+
+        private operator fun IntRange.contains(v: Int?) = v != null && v >= first && v <= last
+
+        private fun toast(text: String) = Toast.makeText(activity, text, Toast.LENGTH_LONG).show()
+
+        /** Shows the current value under every entry that has one. */
+        private fun showValues(group: PreferenceGroup) {
+            for (i in 0 until group.preferenceCount) when (val p = group.getPreference(i)) {
+                is PreferenceGroup -> showValues(p)
+                is ListPreference -> p.summary = p.entry
+                is EditTextPreference -> p.summary = p.text
+                is MultiSelectListPreference -> p.summary = p.entryValues.indices.filter { p.entryValues[it] in p.values }.joinToString { p.entries[it] }.ifEmpty { "–" }
+            }
+        }
+
+        override fun onResume() {
+            super.onResume()
+            overlay.setSummary(if (Settings.canDrawOverlays(activity)) R.string.pref_overlay_ok else R.string.pref_overlay_missing)
+            preferenceManager.sharedPreferences.registerOnSharedPreferenceChangeListener(this)
+        }
+
+        override fun onPause() {
+            preferenceManager.sharedPreferences.unregisterOnSharedPreferenceChangeListener(this)
+            super.onPause()
+        }
+
+        override fun onSharedPreferenceChanged(prefs: SharedPreferences?, key: String?) {
+            showValues(preferenceScreen)
+            val app = activity.app
+            when {
+                key == Prefs.SERVICE -> AvmService.sync(activity)
+                key != null && key.startsWith("quadrant_") && !app.prefs.gridChoice.valid -> toast(getString(R.string.quadrant_invalid))
+            }
+            app.display.policy.settings = app.prefs.triggers()
+        }
+    }
+}

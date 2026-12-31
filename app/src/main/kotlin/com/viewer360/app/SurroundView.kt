@@ -1,0 +1,221 @@
+package com.viewer360.app
+
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.opengl.GLES11Ext
+import android.opengl.GLES20
+import android.opengl.GLSurfaceView
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import com.viewer360.core.Blend
+import com.viewer360.core.GridLayout
+import com.viewer360.core.Mesh
+import com.viewer360.core.PaneScene
+import com.viewer360.core.Shaders
+import com.viewer360.core.VertexFormat
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.opengles.GL10
+
+/** Shows the scenes produced by the core module, textured with whatever [source] delivers. */
+class SurroundView(context: Context) : GLSurfaceView(context) {
+    private val main = Handler(Looper.getMainLooper())
+    private val renderer = Renderer()
+    private var texture: SurfaceTexture? = null
+    private var resumed = false
+
+    /** Set on the main thread; replaces the running source immediately. */
+    var source: FrameSource? = null
+        set(value) {
+            field?.stop()
+            field = value
+            texture?.let { value?.start(it) }
+        }
+
+    /** Produces the draw calls for a view of the given size. Runs on the GL thread. */
+    @Volatile
+    var scene: ((width: Int, height: Int) -> List<PaneScene>)? = null
+
+    @Volatile
+    var grid = GridLayout()
+
+    init {
+        setEGLContextClientVersion(2)
+        setEGLConfigChooser(8, 8, 8, 0, 16, 0)
+        setRenderer(renderer)
+        renderMode = RENDERMODE_WHEN_DIRTY
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+    }
+
+    override fun onPause() {
+        resumed = false
+        source?.stop()
+        // Blocks until the GL thread is idle and its context is gone; only then is the texture free.
+        super.onPause()
+        texture?.release()
+        texture = null
+    }
+
+    private fun onTextureReady(t: SurfaceTexture) {
+        if (!resumed) {
+            t.release()
+            return
+        }
+        texture = t
+        source?.start(t)
+    }
+
+    private class GpuMesh(val vertices: Int, val indices: Int, val count: Int) {
+        var lastFrame = 0L
+    }
+
+    private class Program(vertex: String, fragment: String, attributes: List<Pair<String, Int>>) {
+        val id = GLES20.glCreateProgram()
+        val stride = attributes.sumOf { it.second } * 4
+
+        /** location, component count, byte offset */
+        val layout: List<Triple<Int, Int, Int>>
+        val transform: Int
+
+        init {
+            for ((type, source) in listOf(GLES20.GL_VERTEX_SHADER to vertex, GLES20.GL_FRAGMENT_SHADER to fragment)) {
+                val shader = GLES20.glCreateShader(type)
+                GLES20.glShaderSource(shader, source)
+                GLES20.glCompileShader(shader)
+                val ok = IntArray(1)
+                GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, ok, 0)
+                check(ok[0] != 0) { "Shader: " + GLES20.glGetShaderInfoLog(shader) }
+                GLES20.glAttachShader(id, shader)
+            }
+            GLES20.glLinkProgram(id)
+            val ok = IntArray(1)
+            GLES20.glGetProgramiv(id, GLES20.GL_LINK_STATUS, ok, 0)
+            check(ok[0] != 0) { "Program: " + GLES20.glGetProgramInfoLog(id) }
+            var offset = 0
+            layout = attributes.map { (name, size) ->
+                Triple(GLES20.glGetAttribLocation(id, name), size, offset).also { offset += size * 4 }
+            }
+            transform = GLES20.glGetUniformLocation(id, "uTransform")
+        }
+    }
+
+    private inner class Renderer : GLSurfaceView.Renderer {
+        private var width = 1
+        private var height = 1
+        private var frame = 0L
+        private var input: SurfaceTexture? = null
+        private val texMatrix = FloatArray(16)
+        private lateinit var textured: Program
+        private lateinit var colored: Program
+        private var quadrant = 0
+        private var texMatrixLocation = 0
+        private val meshes = HashMap<Mesh, GpuMesh>()
+
+        override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+            meshes.clear() // belonged to the previous context
+            textured = Program(Shaders.TEXTURED_VERTEX, Shaders.TEXTURED_FRAGMENT_EXTERNAL, listOf("aPosition" to 3, "aUv" to 2, "aWeight" to 1))
+            colored = Program(Shaders.COLORED_VERTEX, Shaders.COLORED_FRAGMENT, listOf("aPosition" to 3, "aColor" to 4))
+            quadrant = GLES20.glGetUniformLocation(textured.id, "uQuadrant")
+            texMatrixLocation = GLES20.glGetUniformLocation(textured.id, "uTexMatrix")
+
+            val id = IntArray(1)
+            GLES20.glGenTextures(1, id, 0)
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, id[0])
+            for ((k, v) in listOf(
+                GLES20.GL_TEXTURE_MIN_FILTER to GLES20.GL_LINEAR, GLES20.GL_TEXTURE_MAG_FILTER to GLES20.GL_LINEAR,
+                GLES20.GL_TEXTURE_WRAP_S to GLES20.GL_CLAMP_TO_EDGE, GLES20.GL_TEXTURE_WRAP_T to GLES20.GL_CLAMP_TO_EDGE,
+            )) GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, k, v)
+            val t = SurfaceTexture(id[0])
+            t.setOnFrameAvailableListener { requestRender() }
+            input = t
+            main.post { onTextureReady(t) }
+        }
+
+        override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
+            width = w
+            height = h
+        }
+
+        override fun onDrawFrame(gl: GL10?) {
+            frame++
+            GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+            GLES20.glClearColor(0f, 0f, 0f, 1f)
+            GLES20.glDepthMask(true)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            val t = input ?: return
+            t.updateTexImage()
+            t.getTransformMatrix(texMatrix)
+            val panes = scene?.invoke(width, height) ?: return
+            GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
+            for (p in panes) draw(p)
+            evict()
+            val error = GLES20.glGetError()
+            if (error != GLES20.GL_NO_ERROR) Log.w(TAG, "GL error $error")
+        }
+
+        private fun draw(scene: PaneScene) {
+            val p = scene.pane
+            GLES20.glViewport(p.x, p.y, p.width, p.height)
+            GLES20.glScissor(p.x, p.y, p.width, p.height)
+            GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+            for (d in scene.draws) {
+                if (d.mesh.isEmpty) continue
+                val program = if (d.mesh.format == VertexFormat.TEXTURED) textured else colored
+                GLES20.glUseProgram(program.id)
+                GLES20.glUniformMatrix4fv(program.transform, 1, false, d.transform, 0)
+                d.camera?.let {
+                    GLES20.glUniform4fv(quadrant, 1, grid.uniform(it), 0)
+                    GLES20.glUniformMatrix4fv(texMatrixLocation, 1, false, texMatrix, 0)
+                }
+                toggle(GLES20.GL_DEPTH_TEST, d.depth)
+                toggle(GLES20.GL_CULL_FACE, d.cull)
+                toggle(GLES20.GL_BLEND, d.blend != Blend.NONE)
+                if (d.blend == Blend.ADD) GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE)
+                else GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+
+                val m = meshes.getOrPut(d.mesh) { upload(d.mesh) }
+                m.lastFrame = frame
+                GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, m.vertices)
+                GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, m.indices)
+                for ((location, size, offset) in program.layout) {
+                    GLES20.glEnableVertexAttribArray(location)
+                    GLES20.glVertexAttribPointer(location, size, GLES20.GL_FLOAT, false, program.stride, offset)
+                }
+                GLES20.glDrawElements(GLES20.GL_TRIANGLES, m.count, GLES20.GL_UNSIGNED_SHORT, 0)
+                for ((location, _, _) in program.layout) GLES20.glDisableVertexAttribArray(location)
+            }
+        }
+
+        private fun toggle(cap: Int, on: Boolean) = if (on) GLES20.glEnable(cap) else GLES20.glDisable(cap)
+
+        private fun upload(mesh: Mesh): GpuMesh {
+            val ids = IntArray(2)
+            GLES20.glGenBuffers(2, ids, 0)
+            val v = ByteBuffer.allocateDirect(mesh.vertices.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+            v.put(mesh.vertices).position(0)
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, ids[0])
+            GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, mesh.vertices.size * 4, v, GLES20.GL_STATIC_DRAW)
+            val i = ByteBuffer.allocateDirect(mesh.indices.size * 2).order(ByteOrder.nativeOrder()).asShortBuffer()
+            i.put(mesh.indices).position(0)
+            GLES20.glBindBuffer(GLES20.GL_ELEMENT_ARRAY_BUFFER, ids[1])
+            GLES20.glBufferData(GLES20.GL_ELEMENT_ARRAY_BUFFER, mesh.indices.size * 2, i, GLES20.GL_STATIC_DRAW)
+            return GpuMesh(ids[0], ids[1], mesh.indices.size)
+        }
+
+        /** Steering produces new overlay meshes all the time; drop those not drawn recently. */
+        private fun evict() {
+            if (meshes.size < 40) return
+            val old = meshes.entries.filter { frame - it.value.lastFrame > 60 }
+            for (e in old) {
+                GLES20.glDeleteBuffers(2, intArrayOf(e.value.vertices, e.value.indices), 0)
+                meshes.remove(e.key)
+            }
+        }
+    }
+}

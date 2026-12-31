@@ -1,0 +1,15 @@
+.gradle/
+.kotlin/
+build/
+local.properties
+.idea/
+*.iml
+# Signing keys and the vendor APK never belong in this repository.
+keys/
+*.jks
+*.keystore
+*.pk8
+*.apk
+*.apk.zip
+preview/out/
+node_modules/

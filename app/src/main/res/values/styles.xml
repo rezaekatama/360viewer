@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#FF35B6F2</color>
+    <color name="panel">#D9161A1F</color>
+    <color name="panel_pressed">#FF2A323B</color>
+    <color name="panel_selected">#FF14506E</color>
+
+    <style name="AppTheme" parent="@android:style/Theme.Material">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorPrimary">#FF161A1F</item>
+        <item name="android:colorPrimaryDark">#FF0D1013</item>
+    </style>
+    <style name="AppTheme.Immersive">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>

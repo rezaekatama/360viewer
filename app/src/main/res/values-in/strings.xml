@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">360 Viewer</string>
+    <string name="settings">Setelan</string>
+    <string name="calibration">Kalibrasi</string>
+    <string name="diagnostics">Diagnostik</string>
+
+    <string name="nav_front">Depan</string>
+    <string name="nav_rear">Belakang</string>
+    <string name="nav_left">Kiri</string>
+    <string name="nav_right">Kanan</string>
+    <string name="nav_width">Lebar</string>
+    <string name="nav_3d">3D</string>
+    <string name="nav_rotate">Putar</string>
+    <string name="nav_layout">Layar</string>
+
+    <string name="demo_banner">GAMBAR DEMO – %1$s</string>
+    <string name="demo_selected">mode demo aktif di setelan</string>
+    <string name="camera_missing">kamera “%1$s” tidak ditemukan</string>
+    <string name="camera_no_permission">izin kamera belum diberikan</string>
+    <string name="camera_failed">kamera tidak bisa dibuka (%1$s)</string>
+    <string name="not_calibrated">Belum dikalibrasi – sambungan gambar tidak akan pas</string>
+    <string name="notification_channel">Pemantauan kendaraan</string>
+    <string name="notification_text">Menunggu gigi mundur dan lampu sein</string>
+
+    <string name="cat_camera">Kamera</string>
+    <string name="pref_demo">Mode demo</string>
+    <string name="pref_demo_sum">Pakai gambar buatan, bukan kamera</string>
+    <string name="pref_camera_id">ID kamera</string>
+    <string name="pref_resolution">Ukuran gambar gabungan</string>
+    <string name="pref_quadrant_front">Posisi kamera depan</string>
+    <string name="pref_quadrant_rear">Posisi kamera belakang</string>
+    <string name="pref_quadrant_left">Posisi kamera kiri</string>
+    <string name="pref_quadrant_right">Posisi kamera kanan</string>
+    <string name="pref_mirrored">Kamera yang gambarnya terbalik (cermin)</string>
+    <string name="quadrant_invalid">Dua kamera memakai posisi yang sama; urutan bawaan dipakai</string>
+    <string-array name="quadrants">
+        <item>Kiri atas</item>
+        <item>Kanan atas</item>
+        <item>Kiri bawah</item>
+        <item>Kanan bawah</item>
+    </string-array>
+
+    <string name="cat_display">Tampilan</string>
+    <string name="pref_layout">Tata letak layar</string>
+    <string-array name="layouts">
+        <item>Tampak atas di kiri</item>
+        <item>Tampak atas di kanan</item>
+        <item>Layar penuh</item>
+    </string-array>
+    <string name="pref_trajectory">Garis jalur</string>
+    <string name="pref_radar">Tampilan sensor parkir</string>
+    <string name="pref_mirror_rear">Tampilan belakang seperti spion</string>
+    <string name="pref_invert_steering">Balik arah garis jalur</string>
+    <string name="pref_invert_steering_sum">Aktifkan jika garis membelok ke arah yang salah</string>
+    <string name="pref_wheel_angle">Sudut roda maksimum (derajat)</string>
+    <string name="pref_paint">Warna mobil</string>
+    <string-array name="paints">
+        <item>Perak</item>
+        <item>Putih</item>
+        <item>Hitam</item>
+        <item>Abu-abu</item>
+        <item>Merah</item>
+        <item>Biru</item>
+    </string-array>
+    <string name="pref_transparent">Mobil transparan</string>
+
+    <string name="cat_trigger">Buka otomatis</string>
+    <string name="pref_service">Pantau sinyal kendaraan di latar belakang</string>
+    <string name="pref_overlay">Izin tampil di atas aplikasi lain</string>
+    <string name="pref_overlay_missing">Belum diberikan – diperlukan agar terbuka saat mundur. Ketuk untuk memberi izin.</string>
+    <string name="pref_overlay_ok">Sudah diberikan</string>
+    <string name="pref_on_turn">Saat lampu sein menyala</string>
+    <string name="pref_on_hazard">Saat lampu hazard menyala</string>
+    <string name="pref_on_door">Saat pintu dibuka</string>
+    <string name="pref_radar_cm">Saat halangan lebih dekat dari (cm, 0 = mati)</string>
+    <string name="pref_turn_speed">Lampu sein hanya di bawah (km/jam, 0 = selalu)</string>
+    <string name="pref_close_speed">Tutup di atas (km/jam, 0 = mati)</string>
+    <string name="pref_reverse_hold">Tetap terbuka setelah mundur (detik)</string>
+    <string name="pref_turn_hold">Tetap terbuka setelah sinyal mati (detik)</string>
+    <string name="pref_gpio">Baca gigi mundur dari jalur input head unit</string>
+    <string-array name="gpio_modes">
+        <item>Sesuai konfigurasi head unit</item>
+        <item>Selalu</item>
+        <item>Tidak pernah</item>
+    </string-array>
+
+    <string name="cat_tools">Alat</string>
+
+    <string name="calib_save">Hitung &amp; simpan</string>
+    <string name="calib_reset">Atur ulang titik</string>
+    <string name="calib_measure">Ukuran</string>
+    <string name="calib_hint">Geser 1–8 ke sudut-sudut alas hitam. Pakai panah untuk geser per piksel.</string>
+    <string name="calib_result">Selisih piksel – depan %1$.1f, belakang %2$.1f, kiri %3$.1f, kanan %4$.1f</string>
+    <string name="calib_saved">Kalibrasi disimpan</string>
+    <string name="calib_poor">Kamera ini tidak cocok: %1$s. Kemungkinan ada titik di sudut yang salah, atau ukurannya keliru. Tetap simpan?</string>
+    <string name="calib_confirm_reset">Buang titik-titik kamera ini?</string>
+    <string name="save">Simpan</string>
+    <string name="cancel">Batal</string>
+    <string name="number_invalid">Masukkan angka antara %1$s dan %2$s</string>
+    <string name="m_length">Panjang mobil (cm)</string>
+    <string name="m_width">Lebar mobil (cm)</string>
+    <string name="m_height">Tinggi mobil (cm)</string>
+    <string name="m_wheelbase">Jarak sumbu roda (cm)</string>
+    <string name="m_overhang">As roda belakang ke bemper belakang (cm)</string>
+    <string name="m_mirror">Bemper depan ke spion (cm)</string>
+    <string name="m_front_height">Tinggi kamera depan (cm)</string>
+    <string name="m_rear_height">Tinggi kamera belakang (cm)</string>
+    <string name="m_side_height">Tinggi kamera samping (cm)</string>
+    <string name="m_mat_size">Panjang sisi alas (cm)</string>
+    <string name="m_mat_front">Bemper depan ke alas (cm)</string>
+    <string name="m_mat_rear">Bemper belakang ke alas (cm)</string>
+    <string name="m_mat_side">Sisi mobil ke alas (cm)</string>
+
+    <string name="diag_simulate">Simulasikan sinyal kendaraan</string>
+    <string name="diag_reverse">Mundur</string>
+    <string name="diag_doors">Pintu</string>
+    <string name="diag_hazard">Hazard</string>
+    <string name="diag_radar">Halangan</string>
+    <string name="diag_clear">Matikan semua</string>
+</resources>

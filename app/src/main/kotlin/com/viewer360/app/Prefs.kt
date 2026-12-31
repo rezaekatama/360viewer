@@ -1,0 +1,127 @@
+package com.viewer360.app
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.util.Log
+import com.viewer360.core.CalibrationData
+import com.viewer360.core.CameraId
+import com.viewer360.core.GridLayout
+import com.viewer360.core.Rgba
+import com.viewer360.core.SceneOptions
+import com.viewer360.core.ScreenLayout
+import com.viewer360.core.TriggerSettings
+
+enum class GpioMode { AS_CONFIGURED, ALWAYS, NEVER }
+
+/** Typed access to the stored settings. Lists and numbers are kept as strings, the way the preference widgets write them. */
+class Prefs(context: Context) {
+    val raw: SharedPreferences = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    val demo get() = raw.getBoolean(DEMO, false)
+
+    /** The vendor app opens camera "12", which delivers all four pictures as one 2x2 frame. */
+    val cameraId get() = raw.getString(CAMERA_ID, null)?.trim().takeUnless { it.isNullOrEmpty() } ?: DEFAULT_CAMERA_ID
+
+    val pictureSize: Pair<Int, Int>
+        get() = (raw.getString(RESOLUTION, null) ?: RESOLUTIONS[0]).split("x").let { it[0].toInt() to it[1].toInt() }
+
+    val gridChoice
+        get() = GridLayout(
+            quadrants = CameraId.entries.map { number(quadrantKey(it), it.ordinal) },
+            mirrored = raw.getStringSet(MIRRORED, emptySet())!!.mapNotNull { n -> CameraId.entries.find { it.name == n } }.toSet(),
+        )
+
+    val grid get() = gridChoice.let { if (it.valid) it else it.copy(quadrants = GridLayout().quadrants) }
+
+    val autoService get() = raw.getBoolean(SERVICE, true)
+    val gpioMode get() = GpioMode.entries.getOrElse(number(GPIO, 0)) { GpioMode.AS_CONFIGURED }
+
+    var layout: ScreenLayout
+        get() = ScreenLayout.entries.getOrElse(number(LAYOUT, 0)) { ScreenLayout.BIRD_LEFT }
+        set(value) = raw.edit().putString(LAYOUT, value.ordinal.toString()).apply()
+
+    fun sceneOptions(alternate: Boolean) = SceneOptions(
+        layout = layout,
+        showTrajectory = raw.getBoolean(TRAJECTORY, true),
+        showRadar = raw.getBoolean(RADAR, true),
+        alternate = alternate,
+        mirrorRear = raw.getBoolean(MIRROR_REAR, true),
+        invertSteering = raw.getBoolean(INVERT_STEERING, false),
+        maxWheelAngleDeg = number(WHEEL_ANGLE, 35).coerceIn(5, 60).toDouble(),
+        paint = PAINTS.getOrElse(number(PAINT, 0)) { PAINTS[0] },
+        carOpacity = if (raw.getBoolean(TRANSPARENT, false)) 0.45f else 1f,
+    )
+
+    fun triggers() = TriggerSettings(
+        onTurn = raw.getBoolean(ON_TURN, true),
+        onHazard = raw.getBoolean(ON_HAZARD, true),
+        onDoor = raw.getBoolean(ON_DOOR, true),
+        radarCm = number(RADAR_CM, 0),
+        turnMaxSpeed = number(TURN_SPEED, 0),
+        closeAboveSpeed = number(CLOSE_SPEED, 0),
+        reverseHoldMs = number(REVERSE_HOLD, 2) * 1000L,
+        turnHoldMs = number(TURN_HOLD, 2) * 1000L,
+    )
+
+    var calibration: CalibrationData
+        get() = load(CALIBRATION) ?: CalibrationData()
+        set(value) = raw.edit().putString(CALIBRATION, value.toJson()).remove(DRAFT).apply()
+
+    /** Unsaved marks, kept so that leaving the calibration screen does not lose them. */
+    var calibrationDraft: CalibrationData?
+        get() = load(DRAFT)
+        set(value) = raw.edit().putString(DRAFT, value?.toJson()).apply()
+
+    private fun load(key: String): CalibrationData? {
+        val text = raw.getString(key, null) ?: return null
+        return try {
+            CalibrationData.fromJson(text)
+        } catch (e: Exception) {
+            Log.e(TAG, "Stored calibration is unreadable, ignoring it", e)
+            null
+        }
+    }
+
+    private fun number(key: String, default: Int) = raw.getString(key, null)?.trim()?.toIntOrNull() ?: default
+
+    companion object {
+        const val FILE = "settings"
+        const val DEFAULT_CAMERA_ID = "12"
+        val RESOLUTIONS = arrayOf("2560x1440", "3840x2160", "1920x1080", "1280x720")
+
+        const val DEMO = "demo"
+        const val CAMERA_ID = "camera_id"
+        const val RESOLUTION = "resolution"
+        const val MIRRORED = "mirrored"
+        const val SERVICE = "service"
+        const val GPIO = "gpio"
+        const val LAYOUT = "layout"
+        const val TRAJECTORY = "trajectory"
+        const val RADAR = "radar"
+        const val MIRROR_REAR = "mirror_rear"
+        const val INVERT_STEERING = "invert_steering"
+        const val WHEEL_ANGLE = "wheel_angle"
+        const val PAINT = "paint"
+        const val TRANSPARENT = "transparent"
+        const val ON_TURN = "on_turn"
+        const val ON_HAZARD = "on_hazard"
+        const val ON_DOOR = "on_door"
+        const val RADAR_CM = "radar_cm"
+        const val TURN_SPEED = "turn_speed"
+        const val CLOSE_SPEED = "close_speed"
+        const val REVERSE_HOLD = "reverse_hold"
+        const val TURN_HOLD = "turn_hold"
+        private const val CALIBRATION = "calibration"
+        private const val DRAFT = "calibration_draft"
+
+        fun quadrantKey(id: CameraId) = "quadrant_${id.name}"
+
+        /** Same order as the string array "paints". */
+        private val PAINTS = listOf(
+            Rgba(0.78f, 0.80f, 0.83f), Rgba(0.96f, 0.96f, 0.95f), Rgba(0.13f, 0.13f, 0.15f),
+            Rgba(0.42f, 0.44f, 0.47f), Rgba(0.72f, 0.09f, 0.10f), Rgba(0.10f, 0.27f, 0.58f),
+        )
+    }
+}
+
+internal const val TAG = "Viewer360"
