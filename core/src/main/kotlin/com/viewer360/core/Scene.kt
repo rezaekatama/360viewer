@@ -43,6 +43,9 @@ data class Orbit(val azimuthDeg: Double = 180.0, val elevationDeg: Double = 38.0
     fun dragged(dxDeg: Double, dyDeg: Double) =
         copy(azimuthDeg = (azimuthDeg + dxDeg).mod(360.0), elevationDeg = (elevationDeg + dyDeg).coerceIn(12.0, 88.0))
 
+    /** The near side of the car follows a finger that moved by these shares of the picture's height, right and down. */
+    fun followed(right: Double, down: Double) = dragged(right * 180, down * 90)
+
     fun zoomed(factor: Double) = copy(distance = (distance / factor).coerceIn(5.5, 13.0))
 }
 
@@ -83,13 +86,9 @@ class SceneBuilder(rig: CameraRig) {
 
     fun build(width: Int, height: Int, view: MainView, orbit: Orbit, car: VehicleState, options: SceneOptions, blinkOn: Boolean = true, alert: BlindSpotAlert = BlindSpotAlert.NONE): List<PaneScene> {
         val panes = ArrayList<PaneScene>()
-        val main: Pane
-        if (options.layout == ScreenLayout.FULL) {
-            main = Pane(0, 0, width, height)
-        } else {
+        val main = mainPane(width, height, options.layout)
+        if (options.layout != ScreenLayout.FULL) {
             val bird = birdPane(width, height, options.layout)
-            val gap = 2
-            main = Pane(if (bird.x == 0) bird.width + gap else 0, 0, width - bird.width - gap, height)
             panes += PaneScene(bird, birdDraws(bird, view, car, options, blinkOn, alert))
         }
         when (view) {
@@ -131,6 +130,14 @@ class SceneBuilder(rig: CameraRig) {
             beyond > beside -> if (ahead > 0) MainView.FRONT else MainView.REAR
             else -> if (right > 0) MainView.RIGHT else MainView.LEFT
         }
+    }
+
+    /** What the bird's-eye view leaves for the chosen view. */
+    fun mainPane(width: Int, height: Int, layout: ScreenLayout): Pane {
+        if (layout == ScreenLayout.FULL) return Pane(0, 0, width, height)
+        val bird = birdPane(width, height, layout)
+        val gap = 2
+        return Pane(if (bird.x == 0) bird.width + gap else 0, 0, width - bird.width - gap, height)
     }
 
     /** The vendor layout gives the bird's-eye view 375 of 1024 columns. */
@@ -260,7 +267,15 @@ class SceneBuilder(rig: CameraRig) {
             Mat4.ortho(halfH * pane.aspect, halfH, 1.0, 40.0),
             Mat4.lookAt(V3(0.0, 0.0, 20.0), V3(0.0, 0.0, 0.0), V3(0.0, 1.0, 0.0)),
         )
-        return scenery(m, floatArrayOf(0f, 0f, 1f, 0f), view, car, o, blinkOn, alert)
+        val scene = scenery(m, floatArrayOf(0f, 0f, 1f, 0f), view, car, o, blinkOn, alert)
+        if (!o.showTrajectory || view == MainView.WIDTH) return scene
+        val angle = quantize(wheelAngle(car, o))
+        val backwards = view == MainView.REAR || car.reversing
+        val letter = halfH * LETTER
+        return scene + Draw(
+            cached(listOf("distances", angle, backwards, pane)) { Guides.distances(rig.car, angle, backwards, letter, letter, halfH * pane.aspect) { it } },
+            m, Blend.ALPHA,
+        )
     }
 
     private fun orbitDraws(pane: Pane, orbit: Orbit, car: VehicleState, o: SceneOptions, blinkOn: Boolean, alert: BlindSpotAlert): List<Draw> {
@@ -288,8 +303,16 @@ class SceneBuilder(rig: CameraRig) {
         val wanted = view == MainView.FRONT || view == MainView.REAR || view == MainView.WIDTH
         if (o.showTrajectory && wanted) {
             for (g in groundOverlays(view, car, o.copy(showRadar = false))) {
-                val key = Triple(System.identityHashCode(g), spec, pane)
+                val key = listOf(System.identityHashCode(g), spec, pane, mirrored)
                 draws += Draw(cached(key) { g.mapPositions(fv::project) }, Mat4.IDENTITY, Blend.ALPHA)
+            }
+            if (view != MainView.WIDTH) {
+                val angle = quantize(wheelAngle(car, o))
+                val backwards = view == MainView.REAR || car.reversing
+                val labels = cached(listOf("distances", angle, backwards, spec, pane, mirrored)) {
+                    Guides.distances(rig.car, angle, backwards, LETTER / pane.aspect, LETTER, 1.0) { p -> fv.project(p)?.takeIf { abs(it.x) < 1 && abs(it.y) < 1 } }
+                }
+                draws += Draw(labels, Mat4.IDENTITY, Blend.ALPHA)
             }
         }
         return draws
@@ -301,6 +324,11 @@ class SceneBuilder(rig: CameraRig) {
         overlays[key] = m
         while (overlays.size > 48) overlays.remove(overlays.keys.first())
         return m
+    }
+
+    private companion object {
+        /** Height of writing on the picture, as a share of half the picture. */
+        const val LETTER = 0.065
     }
 }
 

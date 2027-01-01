@@ -81,6 +81,9 @@ Langkah pertama setelah terpasang:
 
 ### Memilih tampilan
 
+Tombolnya berupa ikon di bawah gambar kamera; tahan sebuah tombol untuk melihat namanya. Tombol hilang sendiri setelah 5 detik dan langsung
+hilang saat mundur. Ketuk mobil atau gambar kamera untuk memunculkannya lagi. Nama tampilan muncul sebentar setiap kali berganti.
+
 Selain lewat tombol, tampilan bisa dipilih dengan mengetuk area di depan, belakang, kiri, atau kanan mobil di tampak atas. Ketuk area atau
 tombol yang sama sekali lagi untuk tampilan keduanya: gambar kamera apa adanya (depan/belakang) atau sekitar roda (kiri/kanan).
 

@@ -1,5 +1,7 @@
 package com.viewer360.core
 
+import java.text.DecimalFormatSymbols
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
@@ -13,6 +15,14 @@ object Guides {
     private const val LINE = 0.055
     private const val LIFT = 0.012
 
+    private val DISTANCES = doubleArrayOf(0.5, 1.5, 3.0)
+    private val BACKING = Rgba(0.04f, 0.05f, 0.06f, 0.55f)
+    private val INK = Rgba(1f, 1f, 1f, 0.95f)
+
+    /** Thin near the bumper, where the camera enlarges them most, and see-through. */
+    private fun pathHalfWidth(d: Double) = 0.020 + 0.008 * d
+    private const val PATH_OPACITY = 0.75f
+
     private fun colorAt(d: Double) = if (d < 0.5) RED else if (d < 1.5) YELLOW else GREEN
 
     /**
@@ -21,31 +31,70 @@ object Guides {
      */
     fun trajectory(car: CarDimensions, wheelAngleDeg: Double, backwards: Boolean, length: Double = 4.0): Mesh {
         val b = ColorMeshBuilder()
-        val sign = if (backwards) -1.0 else 1.0
-        val bumper = sign * car.halfLength
-        val edge = car.halfWidth + 0.05
-        val angle = wheelAngleDeg.coerceIn(-60.0, 60.0)
-        val radius = if (abs(angle) < 0.5) null else car.wheelbase / tan(Math.toRadians(angle))
-        fun at(x: Double, s: Double): V3 {
-            if (radius == null) return V3(x, bumper + sign * s, LIFT)
-            val pivot = V3(radius, car.rearAxleY, 0.0)
-            return rotateAbout(V3(x, bumper, LIFT), pivot, -sign * s / radius)
-        }
+        val edge = pathEdge(car)
+        val at = path(car, wheelAngleDeg, backwards)
         val steps = 40
         for (x in doubleArrayOf(-edge, edge)) for (i in 0 until steps) {
             val s0 = length * i / steps
             val s1 = length * (i + 1) / steps
-            b.quad(at(x - LINE, s0), at(x + LINE, s0), at(x + LINE, s1), at(x - LINE, s1), colorAt(s0))
+            val w0 = pathHalfWidth(s0)
+            val w1 = pathHalfWidth(s1)
+            b.quad(at(x - w0, s0), at(x + w0, s0), at(x + w1, s1), at(x - w1, s1), colorAt(s0).alpha(PATH_OPACITY))
         }
-        for (d in doubleArrayOf(0.5, 1.5, 3.0)) {
+        for (d in DISTANCES) {
+            val w = pathHalfWidth(d)
+            // Between the lines alongside, as see-through lines would show darker where they cross.
+            val inner = edge - w
             val n = 12
             for (i in 0 until n) {
-                val x0 = -edge + 2 * edge * i / n
-                val x1 = -edge + 2 * edge * (i + 1) / n
-                b.quad(at(x0, d - LINE), at(x1, d - LINE), at(x1, d + LINE), at(x0, d + LINE), colorAt(d - 0.01))
+                val x0 = -inner + 2 * inner * i / n
+                val x1 = -inner + 2 * inner * (i + 1) / n
+                b.quad(at(x0, d - w), at(x1, d - w), at(x1, d + w), at(x0, d + w), colorAt(d - 0.01).alpha(PATH_OPACITY))
             }
         }
         return b.build()
+    }
+
+    private fun pathEdge(car: CarDimensions) = car.halfWidth + 0.05
+
+    /** Where the point of the bumper at x gets after some metres. */
+    private fun path(car: CarDimensions, wheelAngleDeg: Double, backwards: Boolean): (Double, Double) -> V3 {
+        val sign = if (backwards) -1.0 else 1.0
+        val bumper = sign * car.halfLength
+        val angle = wheelAngleDeg.coerceIn(-60.0, 60.0)
+        val radius = if (abs(angle) < 0.5) null else car.wheelbase / tan(Math.toRadians(angle))
+        return { x, s ->
+            if (radius == null) V3(x, bumper + sign * s, LIFT)
+            else rotateAbout(V3(x, bumper, LIFT), V3(radius, car.rearAxleY, 0.0), -sign * s / radius)
+        }
+    }
+
+    /**
+     * The distances written upright beside the cross lines of [trajectory], at whichever end is further right on screen.
+     * [show] maps the road to what is seen, null for hidden points. A letter is [across] wide per unit of its height and
+     * [up] high, and nothing gets beyond [limit] on the right.
+     */
+    fun distances(car: CarDimensions, wheelAngleDeg: Double, backwards: Boolean, across: Double, up: Double, limit: Double, show: (V3) -> V3?): Mesh {
+        val b = ColorMeshBuilder()
+        val edge = pathEdge(car)
+        val at = path(car, wheelAngleDeg, backwards)
+        for (d in DISTANCES) {
+            val end = listOf(-edge, edge).mapNotNull { show(at(it, d)) }.maxByOrNull { it.x } ?: continue
+            val (quads, width) = PlateMesh.lettering(metres(d))
+            val x = minOf(end.x + 0.7 * across, limit - (width + 0.35) * across)
+            val y = end.y + 0.4 * up
+            fun point(a: Double, c: Double) = V3(x + a * across, y + c * up, end.z)
+            b.quad(point(-0.35, -0.35), point(width + 0.35, -0.35), point(width + 0.35, 1.35), point(-0.35, 1.35), BACKING)
+            for (q in quads) b.quad(point(q[0].first, q[0].second), point(q[1].first, q[1].second), point(q[2].first, q[2].second), point(q[3].first, q[3].second), INK)
+        }
+        return b.build()
+    }
+
+    /** "0,5 m" or "0.5 m", as the driver's language has it. */
+    private fun metres(d: Double): String {
+        val number = if (d % 1.0 == 0.0) d.toInt().toString() else String.format(Locale.ROOT, "%.1f", d)
+        val point = if (DecimalFormatSymbols.getInstance().decimalSeparator == ',') ',' else PlateMesh.DECIMAL_POINT
+        return number.replace('.', point) + " m"
     }
 
     /** Fixed lines along both sides of the car, for squeezing past obstacles. */

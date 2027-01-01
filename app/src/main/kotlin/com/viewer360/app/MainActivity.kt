@@ -19,8 +19,9 @@ import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.viewer360.core.BlindSpotAlert
@@ -57,8 +58,18 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     private lateinit var spot: TextView
     private lateinit var monitor: BlindSpotMonitor
     private lateinit var nav: LinearLayout
-    private val navButtons = HashMap<MainView, Button>()
-    private lateinit var rotateButton: Button
+    private val navButtons = HashMap<MainView, View>()
+    private lateinit var rotateButton: View
+    private val hideNav = Runnable { nav.visibility = View.GONE }
+
+    /** Messages above the chosen view. */
+    private lateinit var top: LinearLayout
+
+    /** Says for a moment what is being shown. */
+    private lateinit var modeLabel: TextView
+    private val hideMode = Runnable { modeLabel.visibility = View.GONE }
+    private var mode = ""
+    private var reversing = false
     private lateinit var calibration: CalibrationData
     private var orbit = Orbit()
     private var blinkOn = true
@@ -114,27 +125,40 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
             setPadding(dp(14), dp(5), dp(14), dp(5))
             visibility = View.GONE
         }
-        val top = LinearLayout(this).apply {
+        modeLabel = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            setBackgroundResource(R.drawable.mode_label)
+            textSize = 16f
+            setPadding(dp(14), dp(5), dp(14), dp(5))
+            visibility = View.GONE
+        }
+        top = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(banner, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(spot, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(4) })
+            addView(modeLabel, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) })
         }
         root.addView(top, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         monitor = BlindSpotMonitor(surround) { refresh() }
 
         nav = LinearLayout(this).apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
-        for ((view, label) in listOf(
-            MainView.FRONT to R.string.nav_front, MainView.REAR to R.string.nav_rear, MainView.LEFT to R.string.nav_left,
-            MainView.RIGHT to R.string.nav_right, MainView.WIDTH to R.string.nav_width, MainView.THREE_D to R.string.nav_3d,
-        )) navButtons[view] = navButton(label) { app.display.choose(view) }
-        rotateButton = navButton(R.string.nav_rotate) { app.display.rotate() }
-        navButton(R.string.nav_layout) {
+        for ((view, label, icon) in listOf(
+            Triple(MainView.FRONT, R.string.nav_front, R.drawable.nav_front), Triple(MainView.REAR, R.string.nav_rear, R.drawable.nav_rear),
+            Triple(MainView.LEFT, R.string.nav_left, R.drawable.nav_left), Triple(MainView.RIGHT, R.string.nav_right, R.drawable.nav_right),
+            Triple(MainView.WIDTH, R.string.nav_width, R.drawable.nav_width), Triple(MainView.THREE_D, R.string.nav_3d, R.drawable.nav_3d),
+        )) navButtons[view] = navButton(label, icon) { app.display.choose(view) }
+        rotateButton = navButton(R.string.nav_rotate, R.drawable.nav_rotate) { app.display.rotate() }
+        navButton(R.string.nav_layout, R.drawable.nav_layout) {
             app.prefs.layout = ScreenLayout.entries[(app.prefs.layout.ordinal + 1) % ScreenLayout.entries.size]
             app.display.onDriverTouch()
         }
-        navButton(R.string.settings) { startActivity(Intent(this, SettingsActivity::class.java)) }
+        navButton(R.string.settings, R.drawable.nav_settings) { startActivity(Intent(this, SettingsActivity::class.java)) }
         root.addView(nav, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
+        surround.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            // Not during the layout itself.
+            if (right - left != oldRight - oldLeft) handler.post { placeControls() }
+        }
         setContentView(root)
 
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -160,22 +184,74 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
-    private fun navButton(label: Int, action: () -> Unit): Button {
-        val b = Button(this, null, android.R.attr.borderlessButtonStyle).apply {
-            setText(label)
-            isAllCaps = false
-            textSize = 15f
-            setTextColor(Color.WHITE)
+    private fun navButton(label: Int, icon: Int, action: () -> Unit): View {
+        val b = ImageButton(this).apply {
+            setImageResource(icon)
+            scaleType = ImageView.ScaleType.CENTER
             setBackgroundResource(R.drawable.nav_button)
-            setPadding(dp(2), 0, dp(2), 0)
-            minWidth = 0
-            minimumWidth = 0
-            isSingleLine = true
-            setOnClickListener { action() }
+            setPadding(0, 0, 0, 0)
+            contentDescription = getString(label)
+            // Holding the button tells its name.
+            tooltipText = getString(label)
+            setOnClickListener {
+                action()
+                showNav()
+            }
         }
         // Large targets: this is operated from the driver's seat.
         nav.addView(b, LinearLayout.LayoutParams(0, dp(52), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
         return b
+    }
+
+    /** The buttons go away by themselves, as they cover the road right in front of the bumper. */
+    private fun showNav() {
+        nav.visibility = View.VISIBLE
+        handler.removeCallbacks(hideNav)
+        handler.postDelayed(hideNav, NAV_MS)
+    }
+
+    private fun hideNavNow() {
+        handler.removeCallbacks(hideNav)
+        nav.visibility = View.GONE
+    }
+
+    /** Keeps buttons and messages off the bird's-eye view, unless that leaves too little room for fingers. */
+    private fun placeControls() {
+        val width = surround.width
+        if (width == 0) return
+        val pane = picker.mainPane(width, surround.height, app.prefs.layout)
+        val narrow = pane.width < nav.childCount * dp(44)
+        for (v in listOf<View>(nav, top)) {
+            val p = v.layoutParams as FrameLayout.LayoutParams
+            val w = if (narrow) width else pane.width
+            val x = if (narrow) 0 else pane.x
+            if (p.width == w && p.leftMargin == x) continue
+            p.width = w
+            p.leftMargin = x
+            p.gravity = (if (v === nav) Gravity.BOTTOM else Gravity.TOP) or Gravity.LEFT
+            v.layoutParams = p
+        }
+    }
+
+    private fun modeName(d: DisplayController, s: VehicleState): String {
+        fun named(view: Int, flavour: Int) = getString(view) + " · " + getString(flavour)
+        fun side(view: Int, side: CameraId) = named(
+            view,
+            when {
+                d.alternate -> R.string.mode_wheel
+                s.signalledSide == side && app.prefs.blindSpotView -> R.string.mode_blind
+                else -> R.string.mode_side
+            },
+        )
+        val ahead = if (d.alternate) R.string.mode_raw else R.string.mode_corrected
+        return when (d.view) {
+            MainView.FRONT -> named(R.string.nav_front, ahead)
+            MainView.REAR -> named(R.string.nav_rear, ahead)
+            MainView.LEFT -> side(R.string.nav_left, CameraId.LEFT)
+            MainView.RIGHT -> side(R.string.nav_right, CameraId.RIGHT)
+            MainView.WIDTH -> getString(R.string.nav_width)
+            MainView.THREE_D -> if (d.rotating) named(R.string.nav_3d, R.string.nav_rotate) else getString(R.string.nav_3d)
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility") // the buttons offer the same functions
@@ -198,7 +274,8 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
                 override fun onScroll(e1: MotionEvent?, e2: MotionEvent, dx: Float, dy: Float): Boolean {
                     if (app.display.view != MainView.THREE_D || zoom.isInProgress) return false
                     app.display.stopRotating()
-                    orbit = orbit.dragged(dx * 180.0 / surround.height, -dy * 90.0 / surround.height)
+                    // Android counts the distance the other way round, as if it were to scroll a page.
+                    orbit = orbit.followed(-dx.toDouble() / surround.height, -dy.toDouble() / surround.height)
                     refresh()
                     return true
                 }
@@ -208,7 +285,7 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
 
                 override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
                     if (viewAt(e) != null) return true
-                    nav.visibility = if (nav.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+                    if (nav.visibility == View.VISIBLE) hideNavNow() else showNav()
                     return true
                 }
 
@@ -247,6 +324,8 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     override fun onStop() {
         inFront = false
         leaving = false
+        reversing = false
+        mode = ""
         app.display.detach(this)
         app.prefs.raw.unregisterOnSharedPreferenceChangeListener(this)
         app.signals.release()
@@ -256,7 +335,10 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     override fun onResume() {
         super.onResume()
         if (leaving) return
-        if (!inFront) shownAt = SystemClock.uptimeMillis()
+        if (!inFront) {
+            shownAt = SystemClock.uptimeMillis()
+            if (app.signals.state.reversing) hideNavNow() else showNav()
+        }
         inFront = true
         @Suppress("DEPRECATION") // WindowInsetsController needs API 30
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
@@ -351,6 +433,17 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
         }
         watchBlindSpot(s)
         frame = Frame(d.view, orbit, s, app.prefs.sceneOptions(d.alternate), calibration, blinkOn, monitor.report?.alert ?: BlindSpotAlert.NONE)
+        if (s.reversing && !reversing) hideNavNow()
+        reversing = s.reversing
+        placeControls()
+        val name = modeName(d, s)
+        if (resumed && name != mode) {
+            mode = name
+            modeLabel.text = name
+            modeLabel.visibility = View.VISIBLE
+            handler.removeCallbacks(hideMode)
+            handler.postDelayed(hideMode, MODE_MS)
+        }
         for ((view, button) in navButtons) button.isSelected = view == d.view && !d.rotating
         rotateButton.isSelected = d.rotating
         surround.requestRender()
@@ -412,6 +505,8 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
 
     companion object {
         private const val BLINK_MS = 400L
+        private const val NAV_MS = 5000L
+        private const val MODE_MS = 2000L
 
         /** Set when a vehicle signal rather than the driver opened the view. */
         const val EXTRA_AUTOMATIC = "automatic"

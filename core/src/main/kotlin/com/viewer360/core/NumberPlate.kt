@@ -99,8 +99,24 @@ internal class PlateMesh(private val plate: NumberPlate, private val opacity: Fl
         private const val GAP = 0.13
         private const val SPACE = 0.20
         private const val ROUND = 0.17
+
+        /** The point on plates is raised. */
+        const val DECIMAL_POINT = '\u2024'
         private val BLACK = Rgba(0.025f, 0.025f, 0.03f)
         private val WHITE = Rgba(0.93f, 0.93f, 0.92f)
+
+        /** [text] as quads with letters 1 high, starting at 0, and its width. */
+        fun lettering(text: String): Pair<List<List<Pair<Double, Double>>>, Double> {
+            val s = 1 / (1 + STROKE)
+            val out = ArrayList<List<Pair<Double, Double>>>()
+            var a = 0.0
+            for (c in text) {
+                val lines = GLYPHS[c]
+                for (line in lines.orEmpty()) for (piece in thick(line)) out += piece.map { (x, y) -> (a + STROKE / 2 + x) * s to (STROKE / 2 + y) * s }
+                a += (lines?.maxOf { l -> l.maxOf { it.first } }?.plus(STROKE) ?: SPACE) + GAP
+            }
+            return out to maxOf(0.0, a - GAP) * s
+        }
 
         /** Quads along a line, joined at the corners and extended by half their width at open ends. */
         private fun thick(line: List<Pair<Double, Double>>): List<List<Pair<Double, Double>>> {
@@ -197,6 +213,10 @@ internal class PlateMesh(private val plate: NumberPlate, private val opacity: Fl
                 'Y' to "0,1 0.22,0.44 0.44,1;0.22,0.44 0.22,0",
                 'Z' to "0,1 0.42,1 0.42,0.90 0,0.10 0,0 0.42,0",
                 '.' to "0,0.44 0.02,0.44",
+                // Not on plates: decimal comma, decimal point and metres.
+                ',' to "0.05,0.05 0,-0.12",
+                DECIMAL_POINT to "0,0 0.02,0",
+                'm' to "0,0 0,0.60;0,0.60 0.34,0.60r 0.34,0;0.34,0.60 0.68,0.60r 0.68,0",
             ).mapValues { (_, g) -> g.split(";").map(::parse) }
         }
     }

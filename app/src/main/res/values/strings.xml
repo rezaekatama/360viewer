@@ -13,6 +13,11 @@
     <string name="nav_3d">3D</string>
     <string name="nav_rotate">Rotate</string>
     <string name="nav_layout">Layout</string>
+    <string name="mode_corrected">lens corrected</string>
+    <string name="mode_raw">original camera picture</string>
+    <string name="mode_side">along the car</string>
+    <string name="mode_wheel">around the wheels</string>
+    <string name="mode_blind">blind spot</string>
 
     <string name="demo_banner">DEMO PICTURE – %1$s</string>
     <string name="demo_selected">demo mode is switched on in the settings</string>

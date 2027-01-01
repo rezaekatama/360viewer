@@ -13,6 +13,11 @@
     <string name="nav_3d">3D</string>
     <string name="nav_rotate">Putar</string>
     <string name="nav_layout">Layar</string>
+    <string name="mode_corrected">lensa dikoreksi</string>
+    <string name="mode_raw">gambar asli kamera</string>
+    <string name="mode_side">samping mobil</string>
+    <string name="mode_wheel">sekitar roda</string>
+    <string name="mode_blind">blind spot</string>
 
     <string name="demo_banner">GAMBAR DEMO – %1$s</string>
     <string name="demo_selected">mode demo aktif di setelan</string>
