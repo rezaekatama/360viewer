@@ -14,8 +14,8 @@ android {
         minSdk = 26
         // Sideloaded onto head units running Android 8 to 12; nothing here needs newer behaviour.
         targetSdk = 30
-        versionCode = 12
-        versionName = "0.8.0"
+        versionCode = 13
+        versionName = "0.8.1"
     }
 
     signingConfigs {

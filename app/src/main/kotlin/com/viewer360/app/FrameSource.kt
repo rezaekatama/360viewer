@@ -1,20 +1,14 @@
 package com.viewer360.app
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraAccessException
-import android.hardware.camera2.CameraCaptureSession
-import android.hardware.camera2.CameraDevice
 import android.hardware.camera2.CameraManager
 import android.os.Handler
-import android.os.HandlerThread
 import android.os.Looper
 import android.os.SystemClock
-import android.util.Log
 import android.view.Surface
 import com.viewer360.core.CameraId
 import com.viewer360.core.CameraRig
@@ -25,139 +19,27 @@ import com.viewer360.core.SyntheticScene
 import com.viewer360.core.V3
 import java.util.Random
 
-/** Fills a [SurfaceTexture] with the combined 2x2 picture. All methods are called on the main thread. */
+/** Delivers the combined 2x2 picture. All methods are called on the main thread. */
 interface FrameSource {
     /** When the latest picture was taken, for generated ones that do not keep up with the real time. */
     val pictureTimeMs: Long? get() = null
 
-    fun start(target: SurfaceTexture)
+    fun start(): Feed
+
+    /** The feed must not be attached to a GL context any more. */
     fun stop()
 }
 
 /** The head unit's surround camera, a single Camera2 device that delivers all four pictures in one frame. */
 class CameraFrameSource(
     private val context: Context,
-    private val cameraId: String,
-    private val size: Pair<Int, Int>,
     /** Called on the main thread when the camera cannot be used after several attempts. */
     private val onFailure: (reason: String) -> Unit,
 ) : FrameSource {
-    private val main = Handler(Looper.getMainLooper())
-    private val manager = context.getSystemService(CameraManager::class.java)
-    private var thread: HandlerThread? = null
-    private var worker: Handler? = null
-
-    // Touched on the worker thread only.
-    private var device: CameraDevice? = null
-    private var surface: Surface? = null
-    private var attempts = 0
-
-    override fun start(target: SurfaceTexture) {
-        target.setDefaultBufferSize(size.first, size.second)
-        val t = HandlerThread("camera").also { it.start() }
-        thread = t
-        worker = Handler(t.looper).also {
-            it.post {
-                surface = Surface(target)
-                attempts = 0
-                open()
-            }
-        }
-    }
-
-    override fun stop() {
-        val t = thread ?: return
-        worker?.removeCallbacksAndMessages(null)
-        worker?.post {
-            closeDevice()
-            surface?.release()
-            surface = null
-        }
-        t.quitSafely()
-        // The texture is released right after this returns, so the camera has to be done with it.
-        t.join(2000)
-        thread = null
-        worker = null
-    }
-
-    private fun closeDevice() {
-        device?.close()
-        device = null
-    }
-
-    @SuppressLint("MissingPermission") // checked in [unavailability] before this source is created
-    private fun open() {
-        attempts++
-        try {
-            manager.openCamera(cameraId, deviceCallback, worker)
-        } catch (e: CameraAccessException) {
-            retry("access ${e.reason}")
-        } catch (e: IllegalArgumentException) {
-            retry("unknown id")
-        } catch (e: SecurityException) {
-            retry("not permitted")
-        }
-    }
-
-    /** The camera is often still busy right after boot or while another app lets go of it. */
-    private fun retry(reason: String) {
-        Log.w(TAG, "Camera $cameraId: $reason (attempt $attempts)")
-        closeDevice()
-        if (attempts < MAX_ATTEMPTS) worker?.postDelayed(::open, RETRY_MS)
-        else main.post { if (thread != null) onFailure(reason) }
-    }
-
-    private val deviceCallback = object : CameraDevice.StateCallback() {
-        override fun onOpened(camera: CameraDevice) {
-            val s = surface
-            if (s == null) {
-                camera.close()
-                return
-            }
-            device = camera
-            try {
-                @Suppress("DEPRECATION") // the replacement needs API 28
-                camera.createCaptureSession(listOf(s), sessionCallback, worker)
-            } catch (e: CameraAccessException) {
-                retry("session ${e.reason}")
-            } catch (e: IllegalStateException) {
-                retry("closed during setup")
-            }
-        }
-
-        override fun onDisconnected(camera: CameraDevice) {
-            camera.close()
-            retry("disconnected")
-        }
-
-        override fun onError(camera: CameraDevice, error: Int) {
-            camera.close()
-            retry("error $error")
-        }
-    }
-
-    private val sessionCallback = object : CameraCaptureSession.StateCallback() {
-        override fun onConfigured(session: CameraCaptureSession) {
-            val s = surface ?: return
-            try {
-                val request = session.device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
-                request.addTarget(s)
-                session.setRepeatingRequest(request.build(), null, worker)
-                attempts = 0
-            } catch (e: CameraAccessException) {
-                retry("request ${e.reason}")
-            } catch (e: IllegalStateException) {
-                retry("closed during setup")
-            }
-        }
-
-        override fun onConfigureFailed(session: CameraCaptureSession) = retry("${size.first}x${size.second} not supported")
-    }
+    override fun start() = context.app.camera.start(this, onFailure)
+    override fun stop() = context.app.camera.stop(this)
 
     companion object {
-        private const val MAX_ATTEMPTS = 5
-        private const val RETRY_MS = 1000L
-
         /** Why the camera cannot be used at all, or null if it is worth trying. */
         fun unavailability(context: Context, cameraId: String): String? {
             if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
@@ -177,32 +59,48 @@ class CameraFrameSource(
     }
 }
 
-/** A generated car park, so that everything can be tried without cameras. */
-class DemoFrameSource(private val rig: CameraRig, private val grid: GridLayout, private val scene: SyntheticScene = SyntheticScene(rig)) : FrameSource {
-    private val main = Handler(Looper.getMainLooper())
+/** Pictures that are painted rather than taken. */
+abstract class GeneratedSource(private val width: Int, private val height: Int) : FrameSource {
+    protected val main = Handler(Looper.getMainLooper())
+    private var feed: Feed? = null
     private var surface: Surface? = null
 
-    override fun start(target: SurfaceTexture) {
-        target.setDefaultBufferSize(WIDTH, HEIGHT)
-        val s = Surface(target)
-        surface = s
+    override fun start(): Feed {
+        val f = Feed(width, height, main)
+        feed = f
+        surface = Surface(f.texture).also(::begin)
+        return f
+    }
+
+    override fun stop() {
+        end()
+        surface?.release()
+        surface = null
+        feed?.release()
+        feed = null
+    }
+
+    protected abstract fun begin(s: Surface)
+    protected open fun end() = Unit
+}
+
+/** A generated car park, so that everything can be tried without cameras. */
+class DemoFrameSource(private val rig: CameraRig, private val grid: GridLayout, private val scene: SyntheticScene = SyntheticScene(rig)) :
+    GeneratedSource(WIDTH, HEIGHT) {
+
+    override fun begin(s: Surface) {
         Thread({
             val pixels = scene.renderGrid(WIDTH, HEIGHT, grid)
             val bitmap = Bitmap.createBitmap(pixels, WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
             main.post {
                 // Still the same session? The screen may have been left while this was calculating.
-                if (surface === s && s.isValid) {
+                if (s.isValid) {
                     val canvas = s.lockCanvas(null)
                     canvas.drawBitmap(bitmap, 0f, 0f, null)
                     s.unlockCanvasAndPost(canvas)
                 }
             }
         }, "demo-picture").start()
-    }
-
-    override fun stop() {
-        surface?.release()
-        surface = null
     }
 
     private companion object {
@@ -212,19 +110,15 @@ class DemoFrameSource(private val rig: CameraRig, private val grid: GridLayout, 
 }
 
 /** A generated drive with a motorcycle and a car that come up from behind on [side], for trying the blind spot warning. */
-class DemoTrafficSource(rig: CameraRig, private val grid: GridLayout, private val side: CameraId) : FrameSource {
+class DemoTrafficSource(rig: CameraRig, private val grid: GridLayout, private val side: CameraId) : GeneratedSource(WIDTH, HEIGHT) {
     @Volatile
     override var pictureTimeMs: Long? = 0L
         private set
 
     private val scene = SyntheticScene(rig, open = true)
-    private var surface: Surface? = null
     private var thread: Thread? = null
 
-    override fun start(target: SurfaceTexture) {
-        target.setDefaultBufferSize(WIDTH, HEIGHT)
-        val s = Surface(target)
-        surface = s
+    override fun begin(s: Surface) {
         thread = Thread({
             val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
             var time = 0.0
@@ -267,12 +161,10 @@ class DemoTrafficSource(rig: CameraRig, private val grid: GridLayout, private va
         return SyntheticScene.Traffic(if (side == CameraId.LEFT) -beside else beside, y + ahead, bike, if (bike) 0xb02a2a else 0x8c9299)
     }
 
-    override fun stop() {
+    override fun end() {
         thread?.interrupt()
         thread?.join(3000)
         thread = null
-        surface?.release()
-        surface = null
     }
 
     private companion object {
@@ -287,13 +179,12 @@ class DemoTrafficSource(rig: CameraRig, private val grid: GridLayout, private va
 }
 
 /** A generated drive with crookedly mounted cameras, to try the calibration without mats. */
-class DemoDriveSource(car: CarDimensions, private val grid: GridLayout) : FrameSource {
+class DemoDriveSource(car: CarDimensions, private val grid: GridLayout) : GeneratedSource(WIDTH, HEIGHT) {
     /** Leaves the processor to the calibration while that is calculating. */
     @Volatile
     var paused = false
 
     private val scene: SyntheticScene
-    private var surface: Surface? = null
     private var thread: Thread? = null
 
     init {
@@ -305,10 +196,7 @@ class DemoDriveSource(car: CarDimensions, private val grid: GridLayout) : FrameS
         }))
     }
 
-    override fun start(target: SurfaceTexture) {
-        target.setDefaultBufferSize(WIDTH, HEIGHT)
-        val s = Surface(target)
-        surface = s
+    override fun begin(s: Surface) {
         thread = Thread({
             val bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888)
             var travelled = 0.0
@@ -336,12 +224,10 @@ class DemoDriveSource(car: CarDimensions, private val grid: GridLayout) : FrameS
         }, "demo-drive").also { it.start() }
     }
 
-    override fun stop() {
+    override fun end() {
         thread?.interrupt()
         thread?.join(3000)
         thread = null
-        surface?.release()
-        surface = null
     }
 
     private companion object {

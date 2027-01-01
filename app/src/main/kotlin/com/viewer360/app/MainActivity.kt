@@ -281,7 +281,7 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
         demo = problem != null
         monitor.stop()
         surround.source = if (problem != null) DemoFrameSource(calibration.rig, prefs.grid)
-        else CameraFrameSource(this, prefs.cameraId, prefs.pictureSize) { reason -> showBanner(getString(R.string.camera_failed, reason)) }
+        else CameraFrameSource(this) { reason -> showBanner(getString(R.string.camera_failed, reason)) }
         when {
             // Never let a generated picture pass for the real surroundings.
             problem != null -> showBanner(getString(R.string.demo_banner, problem))

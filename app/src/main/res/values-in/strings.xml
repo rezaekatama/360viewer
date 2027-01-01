@@ -225,4 +225,6 @@
     <string name="pack_lost">Gambarnya hilang karena aplikasi ditutup Android. Silakan ambil lagi.</string>
     <string name="import_exact">Hasil hitungan kalibrasi ditemukan di %1$s. Pakai?</string>
     <string name="import_none">Tidak ada kalibrasi di %1$s. Paket kalibrasi harus dihitung dulu; yang diimpor adalah hasilnya.</string>
+    <string name="pref_standby">Kamera siaga</string>
+    <string name="pref_standby_sum">Tampilan terbuka tanpa menunggu kamera. Aplikasi lain tetap bisa memakai kameranya. Perlu layanan latar belakang.</string>
 </resources>

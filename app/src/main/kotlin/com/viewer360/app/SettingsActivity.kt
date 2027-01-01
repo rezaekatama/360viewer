@@ -109,6 +109,7 @@ class SettingsActivity : ToolActivity() {
                 list(Prefs.GPIO, R.string.pref_gpio, resources.getStringArray(R.array.gpio_modes))
             }
             category(screen, R.string.cat_camera) {
+                switch(Prefs.CAMERA_STANDBY, R.string.pref_standby, true, R.string.pref_standby_sum)
                 switch(Prefs.DEMO, R.string.pref_demo, false, R.string.pref_demo_sum)
                 add(EditTextPreference(activity), Prefs.CAMERA_ID, R.string.pref_camera_id) {
                     it.setDefaultValue(Prefs.DEFAULT_CAMERA_ID)
@@ -225,7 +226,16 @@ class SettingsActivity : ToolActivity() {
             showValues(preferenceScreen)
             val app = activity.app
             when {
-                key == Prefs.SERVICE -> AvmService.sync(activity)
+                key == Prefs.SERVICE -> {
+                    AvmService.sync(activity)
+                    app.camera.prepare()
+                }
+                key == Prefs.CAMERA_STANDBY -> {
+                    // Measure anew what this camera needs.
+                    app.prefs.cameraFlow = false
+                    app.camera.prepare()
+                }
+                key == Prefs.DEMO || key == Prefs.CAMERA_ID || key == Prefs.RESOLUTION -> app.camera.prepare()
                 key == Prefs.GPIO -> app.signals.reopenInputLines()
                 key != null && key.startsWith("quadrant_") && !app.prefs.gridChoice.valid -> toast(getString(R.string.quadrant_invalid))
             }

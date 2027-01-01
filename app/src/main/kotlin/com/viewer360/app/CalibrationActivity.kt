@@ -180,7 +180,7 @@ class CalibrationActivity : ToolActivity() {
             val rig = CameraRig.nominal(car)
             DemoFrameSource(rig, prefs.grid, SyntheticScene(rig, mats))
         } else {
-            CameraFrameSource(this, prefs.cameraId, prefs.pictureSize) { reason -> hint.text = getString(R.string.camera_failed, reason) }
+            CameraFrameSource(this) { reason -> hint.text = getString(R.string.camera_failed, reason) }
         }
         view.onResume()
     }

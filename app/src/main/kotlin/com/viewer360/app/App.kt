@@ -19,6 +19,8 @@ class App : Application() {
         private set
     lateinit var display: DisplayController
         private set
+    lateinit var camera: CameraHub
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -26,6 +28,7 @@ class App : Application() {
         Thread { AutoCalibrationActivity.packageDir(this).deleteRecursively() }.start()
         prefs = Prefs(this)
         prefs.adoptAylaSize()
+        camera = CameraHub(this)
         signals = VehicleSignals(this, prefs)
         display = DisplayController(this)
         signals.onChange = display::onVehicle
@@ -151,6 +154,7 @@ class DisplayController(private val app: App) {
 
     private fun open() {
         if (screen != null) return
+        app.camera.expect()
         app.startActivity(
             Intent(app, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -437,7 +437,7 @@ class AutoCalibrationActivity : ToolActivity() {
         val problem = if (prefs.demo) getString(R.string.demo_selected) else CameraFrameSource.unavailability(this, prefs.cameraId)
         demo = problem != null
         view.source = if (demo) DemoDriveSource(data.car, prefs.grid)
-        else CameraFrameSource(this, prefs.cameraId, prefs.pictureSize) { reason -> hint.text = getString(R.string.camera_failed, reason) }
+        else CameraFrameSource(this) { reason -> hint.text = getString(R.string.camera_failed, reason) }
         // A finished result survives a short trip to another app, a half recorded drive does not.
         if (phase == Phase.IDLE || phase == Phase.RECORDING) idle()
         view.onResume()

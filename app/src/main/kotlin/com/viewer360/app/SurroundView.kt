@@ -1,9 +1,7 @@
 package com.viewer360.app
 
 import android.content.Context
-import android.graphics.SurfaceTexture
 import android.opengl.EGL14
-import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.os.Handler
@@ -20,6 +18,8 @@ import com.viewer360.core.Shaders
 import com.viewer360.core.VertexFormat
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.microedition.khronos.egl.EGL10
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.egl.EGLDisplay
@@ -29,16 +29,19 @@ import javax.microedition.khronos.opengles.GL10
 class SurroundView(context: Context) : GLSurfaceView(context) {
     private val main = Handler(Looper.getMainLooper())
     private val renderer = Renderer()
-    private var texture: SurfaceTexture? = null
     private var resumed = false
+
+    /** What [source] delivers while it is running. Set on the main thread. */
+    @Volatile
+    private var feed: Feed? = null
 
     /** Set on the main thread; replaces the running source immediately. */
     @Volatile
     var source: FrameSource? = null
         set(value) {
-            field?.stop()
+            disconnect()
             field = value
-            texture?.let { value?.start(it) }
+            if (resumed) connect()
         }
 
     /** Produces the draw calls for a view of the given size. Runs on the GL thread. */
@@ -68,6 +71,8 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
         setEGLConfigChooser(::chooseConfig)
         setRenderer(renderer)
         renderMode = RENDERMODE_WHEN_DIRTY
+        // Compiling shaders and uploading the car again would delay every opening.
+        preserveEGLContextOnPause = true
     }
 
     /** Smooth edges if possible, and as much depth precision as there is: the parts of the car lie millimetres apart. */
@@ -94,24 +99,43 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
     override fun onResume() {
         super.onResume()
         resumed = true
+        // Without waiting for the surface: both take their time.
+        if (feed == null) connect()
     }
 
     override fun onPause() {
         resumed = false
-        source?.stop()
-        // Blocks until the GL thread is idle and its context is gone; only then is the texture free.
-        super.onPause()
-        texture?.release()
-        texture = null
+        disconnect { super.onPause() }
     }
 
-    private fun onTextureReady(t: SurfaceTexture) {
-        if (!resumed) {
-            t.release()
-            return
-        }
-        texture = t
-        source?.start(t)
+    private fun connect() {
+        feed = source?.start()?.also { it.onPicture = ::requestRender }
+        requestRender()
+    }
+
+    /** [wait] has to return only after the GL thread has done what was queued before. */
+    private fun disconnect(wait: () -> Unit = ::finishQueue) {
+        val f = feed
+        feed = null
+        if (f != null) queueEvent(renderer::detach)
+        wait()
+        if (f == null) return
+        f.onPicture = null
+        source?.stop()
+    }
+
+    private fun finishQueue() {
+        if (!resumed) return
+        val done = CountDownLatch(1)
+        queueEvent(done::countDown)
+        if (!done.await(2, TimeUnit.SECONDS)) Log.w(TAG, "GL thread is stuck")
+    }
+
+    /** The pictures went to a context that no longer exists, or cannot be had for another reason. */
+    private fun reconnect(lost: Feed) {
+        if (!resumed || feed !== lost) return
+        disconnect()
+        connect()
     }
 
     private class GpuMesh(val vertices: Int, val indices: Int, val count: Int) {
@@ -152,7 +176,10 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
         private var width = 1
         private var height = 1
         private var frame = 0L
-        private var input: SurfaceTexture? = null
+        private var attached: Feed? = null
+
+        /** Whether there is a present picture to texture with. */
+        private var live = false
         private val texMatrix = FloatArray(16)
         private lateinit var textured: Program
         private lateinit var colored: Program
@@ -173,17 +200,24 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
             quadrant = GLES20.glGetUniformLocation(textured.id, "uQuadrant")
             texMatrixLocation = GLES20.glGetUniformLocation(textured.id, "uTexMatrix")
 
-            val id = IntArray(1)
-            GLES20.glGenTextures(1, id, 0)
-            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, id[0])
-            for ((k, v) in listOf(
-                GLES20.GL_TEXTURE_MIN_FILTER to GLES20.GL_LINEAR, GLES20.GL_TEXTURE_MAG_FILTER to GLES20.GL_LINEAR,
-                GLES20.GL_TEXTURE_WRAP_S to GLES20.GL_CLAMP_TO_EDGE, GLES20.GL_TEXTURE_WRAP_T to GLES20.GL_CLAMP_TO_EDGE,
-            )) GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, k, v)
-            val t = SurfaceTexture(id[0])
-            t.setOnFrameAvailableListener { requestRender() }
-            input = t
-            main.post { onTextureReady(t) }
+            attached?.let {
+                it.contextLost()
+                main.post { reconnect(it) }
+            }
+            attached = null
+        }
+
+        fun detach() {
+            attached?.detach()
+            attached = null
+        }
+
+        private fun attach(f: Feed?) {
+            detach()
+            if (f == null) return
+            blackSince = 0
+            if (f.attach()) attached = f else main.postDelayed({ reconnect(f) }, RECONNECT_MS)
+            grabbed = 0
         }
 
         override fun onSurfaceChanged(gl: GL10?, w: Int, h: Int) {
@@ -197,10 +231,16 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
             GLES20.glClearColor(0f, 0f, 0f, 1f)
             GLES20.glDepthMask(true)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-            val t = input ?: return
-            t.updateTexImage()
-            t.getTransformMatrix(texMatrix)
-            grab?.let {
+            val f = feed
+            if (f !== attached && f?.broken != true) attach(f)
+            live = attached?.update() ?: false
+            if (live) {
+                if (blackSince > 0) Log.i(TAG, "Without picture for ${SystemClock.uptimeMillis() - blackSince} ms")
+                blackSince = -1
+            }
+            attached?.texture?.getTransformMatrix(texMatrix)
+            if (live) grab?.let {
+                val t = attached?.texture ?: return@let
                 val now = SystemClock.uptimeMillis()
                 // The timestamp stays 0 until the source has delivered something.
                 if (t.timestamp != grabbed && now - grabbedAt >= GRAB_INTERVAL_MS && grabReady()) {
@@ -216,11 +256,16 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
             // Presenting the picture must not be limited to the last pane; some drivers do that.
             GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
             evict()
+            // Counted from the end, because the first frame may take a while itself.
+            if (blackSince == 0L) blackSince = SystemClock.uptimeMillis()
             val error = GLES20.glGetError()
             if (error != GLES20.GL_NO_ERROR) Log.w(TAG, "GL error $error")
         }
 
         private var grabbed = 0L
+
+        /** When the first frame without a picture was drawn, 0 before the first frame, -1 as soon as there is one. */
+        private var blackSince = 0L
         private var grabbedAt = 0L
         private var frameBuffer = 0
         private var frameTexture = 0
@@ -276,7 +321,7 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
             GLES20.glViewport(p.x, p.y, p.width, p.height)
             GLES20.glScissor(p.x, p.y, p.width, p.height)
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-            for (d in scene.draws) if (!d.mesh.isEmpty) drawMesh(d, d.camera?.let(grid::uniform))
+            for (d in scene.draws) if (!d.mesh.isEmpty && (live || d.mesh.format != VertexFormat.TEXTURED)) drawMesh(d, d.camera?.let(grid::uniform))
         }
 
         /** [part] is the section of the combined picture to texture with, see the shader. */
@@ -341,5 +386,6 @@ class SurroundView(context: Context) : GLSurfaceView(context) {
     private companion object {
         val GRAB_SIZE = 1280 to 720
         const val GRAB_INTERVAL_MS = 80L
+        const val RECONNECT_MS = 300L
     }
 }

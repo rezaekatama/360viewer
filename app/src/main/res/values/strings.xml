@@ -225,4 +225,6 @@
     <string name="pack_lost">The pictures were lost because Android closed the app in the meantime. Please take them again.</string>
     <string name="import_exact">Calculated calibration found in %1$s. Use it?</string>
     <string name="import_none">%1$s holds no calibration. A calibration package has to be calculated first; import the result.</string>
+    <string name="pref_standby">Keep camera ready</string>
+    <string name="pref_standby_sum">The view opens without waiting for the camera. Other apps can still use it. Needs the background service.</string>
 </resources>

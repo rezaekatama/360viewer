@@ -136,6 +136,7 @@ object OriginalApp {
         val state = if (on) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
         context.packageManager.setApplicationEnabledSetting(PACKAGE, state, 0)
         context.app.signals.reopenInputLines()
+        context.app.camera.prepare()
     }
 
     /** Asks first, then turns the original app off. */

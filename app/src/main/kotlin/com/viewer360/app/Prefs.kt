@@ -39,6 +39,14 @@ class Prefs(context: Context) {
 
     val grid get() = gridChoice.let { if (it.valid) it else it.copy(quadrants = GridLayout().quadrants) }
 
+    /** Keep the camera open in the background. */
+    val cameraStandby get() = raw.getBoolean(CAMERA_STANDBY, true)
+
+    /** Found out by [CameraHub]: this camera is only quick while it is taking pictures. */
+    var cameraFlow
+        get() = raw.getBoolean(CAMERA_FLOW, false)
+        set(value) = raw.edit().putBoolean(CAMERA_FLOW, value).apply()
+
     val autoService get() = raw.getBoolean(SERVICE, true)
     val gpioMode get() = GpioMode.entries.getOrElse(number(GPIO, 0)) { GpioMode.AS_CONFIGURED }
 
@@ -159,6 +167,8 @@ class Prefs(context: Context) {
 
         const val DEMO = "demo"
         const val CAMERA_ID = "camera_id"
+        const val CAMERA_STANDBY = "camera_standby"
+        const val CAMERA_FLOW = "camera_flow"
         const val RESOLUTION = "resolution"
         const val MIRRORED = "mirrored"
         const val SERVICE = "service"

@@ -76,6 +76,16 @@ Langkah pertama setelah terpasang:
 
 *Setelan → Diagnostik* menampilkan sinyal yang diterima dan bisa menirukan sinyal mobil.
 
+### Kamera siaga
+
+Membuka kamera dari nol makan waktu satu sampai dua detik, dan selama itu gambarnya hitam. Karena itu kamera tetap siap di
+latar belakang dan gambarnya diminta begitu sein atau mundur terbaca, sebelum tampilannya terbuka. Kalau dari keadaan siaga pun
+gambarnya dua kali berturut-turut datang lebih dari 0,4 detik, aplikasi membiarkannya mengalir terus.
+
+Kamera dilepas saat layar mati dan saat aplikasi lain memintanya; sesudah itu, pembukaan berikutnya bisa lambat satu kali. Siaga tidak bekerja selama
+aplikasi asli masih aktif (lihat di atas) atau layanan latar belakang dimatikan. Bisa dimatikan di *Setelan → Kamera → Kamera siaga*.
+*Setelan → Diagnostik*, baris `camera`, menunjukkan lama pembukaan terakhir.
+
 ### Tombol di head unit atau setir
 
 Pilih **360 Viewer** sebagai *navigation app* (atau aplikasi tombol) di pengaturan head unit. Tekan sekali untuk membuka;
@@ -235,6 +245,7 @@ Belum terbukti di mobil:
 - kecepatan hitungan kalibrasi di prosesor AC8257;
 - paket kalibrasi dengan gambar kamera sungguhan (di emulator, ekspor, hitungan, dan impornya sudah berjalan dengan gambar demo);
 - kalibrasi tanpa kain di aspal sungguhan;
+- kamera siaga dengan kamera head unit (di emulator dengan kamera tiruan: dari 1–2 detik menjadi langsung ada gambar);
 - deteksi blind spot: ketepatannya di jalan, dan kecepatan hitungannya di prosesor AC8257.
 
 Rincian hasil bongkaran ada di [docs/REVERSE_ENGINEERING.md](docs/REVERSE_ENGINEERING.md).
