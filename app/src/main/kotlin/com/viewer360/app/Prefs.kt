@@ -9,6 +9,7 @@ import com.viewer360.core.CarDimensions
 import com.viewer360.core.CarMesh
 import com.viewer360.core.CarModel
 import com.viewer360.core.GridLayout
+import com.viewer360.core.MainView
 import com.viewer360.core.NumberPlate
 import com.viewer360.core.Rgba
 import com.viewer360.core.SceneOptions
@@ -70,7 +71,7 @@ class Prefs(context: Context) {
             NumberPlate.cleanExpiry(raw.getString(PLATE_EXPIRY, null).orEmpty()).orEmpty(),
             number(PLATE_COLOUR, 0) == 1,
         ),
-        blindSpotView = raw.getBoolean(BLIND_VIEW, true),
+        blindSpotView = blindSpotView,
     )
 
     val blindSpotDetection get() = raw.getBoolean(BLIND_DETECTION, false)
@@ -123,6 +124,29 @@ class Prefs(context: Context) {
     var importOffered: Boolean
         get() = raw.getBoolean(IMPORT_OFFERED, false)
         set(value) = raw.edit().putBoolean(IMPORT_OFFERED, value).apply()
+
+    /** The number of this start of the head unit, then the times since then at which the original app was turned off again. */
+    var replacedAt: List<Long>
+        get() = raw.getString(REPLACED_AT, null).orEmpty().split(' ').mapNotNull { it.toLongOrNull() }
+        set(value) = raw.edit().putString(REPLACED_AT, value.joinToString(" ")).commit().let { }
+
+    /** The view the driver chose last. */
+    var lastView: MainView
+        get() = MainView.entries.find { it.name == raw.getString(LAST_VIEW, null) } ?: MainView.FRONT
+        set(value) = raw.edit().putString(LAST_VIEW, value.name).apply()
+
+    /** The views whose second flavour is in use, see [DisplayController]. */
+    var alternates: Set<String>
+        get() = raw.getStringSet(ALTERNATES, emptySet())!!.toSet()
+        set(value) = raw.edit().putStringSet(ALTERNATES, value).apply()
+
+    val blindSpotView get() = raw.getBoolean(BLIND_VIEW, true)
+
+    /** Whether this app is to take the original one's place; null if never decided. */
+    var replacing: Boolean?
+        get() = if (raw.contains(REPLACING)) raw.getBoolean(REPLACING, false) else null
+        // At once: the process may end along with the change.
+        set(value) = raw.edit().putBoolean(REPLACING, value == true).commit().let { }
 
     /** Whether the user has been asked about turning the original app off. */
     var replacingOffered: Boolean
@@ -201,7 +225,12 @@ class Prefs(context: Context) {
         private const val CALIBRATION = "calibration"
         private const val AYLA_SIZED = "ayla_sized"
         private const val IMPORT_OFFERED = "import_offered"
-        private const val REPLACING_OFFERED = "replacing_offered"
+        // Asked anew since the answer is remembered.
+        private const val REPLACING_OFFERED = "replacing_offered_2"
+        private const val REPLACING = "replacing"
+        private const val REPLACED_AT = "replaced_at"
+        private const val LAST_VIEW = "last_view"
+        private const val ALTERNATES = "alternate_views"
         private const val DRAFT = "calibration_draft"
 
         fun quadrantKey(id: CameraId) = "quadrant_${id.name}"

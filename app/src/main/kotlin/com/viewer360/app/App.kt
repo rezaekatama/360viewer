@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import com.viewer360.core.CameraId
 import com.viewer360.core.MainView
 import com.viewer360.core.ScreenLayout
 import com.viewer360.core.TriggerAction
@@ -34,6 +35,7 @@ class App : Application() {
         signals.onChange = display::onVehicle
         signals.onVoiceCommand = display::onVoice
         AvmService.sync(this)
+        OriginalApp.keepReplaced(this)
         prefs.prepareCar()
     }
 }
@@ -51,10 +53,28 @@ class DisplayController(private val app: App) {
     private val hide = Runnable { screen?.close() }
     val policy = TriggerPolicy(app.prefs.triggers())
 
-    var view = MainView.FRONT
+    var view = app.prefs.lastView
         private set
-    var alternate = false
-        private set
+
+    /** Every view keeps the flavour it was last seen in. */
+    private var alternates = app.prefs.alternates
+    val alternate get() = flavour in alternates
+
+    /** Null for views with just one flavour. Looking back while signalling is a choice of its own. */
+    private val flavour: String?
+        get() {
+            val side = when (view) {
+                MainView.FRONT, MainView.REAR -> return view.name
+                MainView.LEFT -> CameraId.LEFT
+                MainView.RIGHT -> CameraId.RIGHT
+                else -> return null
+            }
+            return if (app.signals.state.signalledSide == side && app.prefs.blindSpotView) "${view.name}_SIGNAL" else view.name
+        }
+
+    /** Nothing on the car asks for a particular view, so what is chosen now is meant to last. */
+    private val calm get() = app.signals.state.let { !it.reversing && !it.leftIndicator && !it.rightIndicator && !it.hazard }
+
     var rotating = false
         private set
 
@@ -79,11 +99,20 @@ class DisplayController(private val app: App) {
 
     /** Selection on the touch screen. Choosing the current view again switches to its second flavour. */
     fun choose(v: MainView) {
-        alternate = v == view && !alternate
-        view = v
-        rotating = false
+        if (v == view) flavour?.let {
+            alternates = if (it in alternates) alternates - it else alternates + it
+            app.prefs.alternates = alternates
+        }
+        select(v)
+        if (calm) app.prefs.lastView = v
         onDriverTouch()
         screen?.refresh()
+    }
+
+    /** The driver opens the view and finds it the way it was left, whatever signals have shown meanwhile. */
+    fun onOpenedByDriver() {
+        onDriverTouch()
+        if (calm) select(app.prefs.lastView)
     }
 
     fun rotate() {
@@ -110,7 +139,8 @@ class DisplayController(private val app: App) {
                 action.view?.let(::select)
                 if (!toolInFront || action.view == MainView.REAR) open()
             }
-            is TriggerAction.Select -> select(action.view)
+            // Afterwards the driver gets back what they were looking at.
+            is TriggerAction.Select -> select(if (action.view == MainView.FRONT && !policy.openedByTrigger) app.prefs.lastView else action.view)
             is TriggerAction.HideAfter -> {
                 handler.removeCallbacks(hide)
                 handler.postDelayed(hide, action.delayMs)
@@ -148,7 +178,6 @@ class DisplayController(private val app: App) {
 
     private fun select(v: MainView) {
         view = v
-        alternate = false
         rotating = false
     }
 

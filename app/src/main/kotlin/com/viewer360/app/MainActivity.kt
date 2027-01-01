@@ -50,6 +50,9 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     private lateinit var surround: SurroundView
     private lateinit var banner: TextView
 
+    /** Knows what is where on screen; the other builder belongs to the GL thread. */
+    private lateinit var picker: SceneBuilder
+
     /** What the blind spot detection has to say. */
     private lateinit var spot: TextView
     private lateinit var monitor: BlindSpotMonitor
@@ -83,6 +86,7 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
         val root = FrameLayout(this)
         surround = SurroundView(this)
         val builder = SceneBuilder(CalibrationData().rig)
+        picker = SceneBuilder(CalibrationData().rig)
         surround.scene = { w, h ->
             val f = frame
             if (f == null) emptyList()
@@ -151,7 +155,7 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     }
 
     private fun noteOrigin(intent: Intent) {
-        if (!intent.getBooleanExtra(EXTRA_AUTOMATIC, false)) app.display.onDriverTouch()
+        if (!intent.getBooleanExtra(EXTRA_AUTOMATIC, false)) app.display.onOpenedByDriver()
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -199,12 +203,17 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
                     return true
                 }
 
+                /** Around the car every tap counts at once, quick ones too: again means the second flavour. */
+                override fun onSingleTapUp(e: MotionEvent) = chooseAt(e)
+
                 override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                    if (viewAt(e) != null) return true
                     nav.visibility = if (nav.visibility == View.VISIBLE) View.GONE else View.VISIBLE
                     return true
                 }
 
                 override fun onDoubleTap(e: MotionEvent): Boolean {
+                    if (chooseAt(e)) return true
                     app.prefs.layout = if (app.prefs.layout == ScreenLayout.FULL) ScreenLayout.BIRD_LEFT else ScreenLayout.FULL
                     return true
                 }
@@ -216,6 +225,16 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
             gestures.onTouchEvent(e)
             true
         }
+    }
+
+    private fun viewAt(e: MotionEvent): MainView? {
+        picker.rig = calibration.rig
+        return picker.viewAt(e.x.toDouble(), e.y.toDouble(), surround.width, surround.height, app.prefs.layout)
+    }
+
+    private fun chooseAt(e: MotionEvent): Boolean {
+        app.display.choose(viewAt(e) ?: return false)
+        return true
     }
 
     override fun onStart() {
@@ -306,7 +325,7 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     private fun offerReplacing() {
         // Not over the picture when it is needed, that is, when a vehicle signal opened it.
         if (app.prefs.replacingOffered || app.display.policy.openedByTrigger || app.signals.state.reversing) return
-        if (!OriginalApp.canSwitch(this) || OriginalApp.state(this) != OriginalApp.State.ON) return
+        if (app.prefs.replacing == true || !OriginalApp.canSwitch(this) || OriginalApp.state(this) != OriginalApp.State.ON) return
         app.prefs.replacingOffered = true
         OriginalApp.offerReplacing(this)
     }

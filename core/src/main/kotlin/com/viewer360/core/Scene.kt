@@ -1,5 +1,6 @@
 package com.viewer360.core
 
+import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.cos
 import kotlin.math.sin
@@ -86,12 +87,9 @@ class SceneBuilder(rig: CameraRig) {
         if (options.layout == ScreenLayout.FULL) {
             main = Pane(0, 0, width, height)
         } else {
-            // The vendor layout gives the bird's-eye view 375 of 1024 columns.
-            val birdWidth = width * 375 / 1024
-            val left = options.layout == ScreenLayout.BIRD_LEFT
+            val bird = birdPane(width, height, options.layout)
             val gap = 2
-            val bird = Pane(if (left) 0 else width - birdWidth, 0, birdWidth, height)
-            main = Pane(if (left) birdWidth + gap else 0, 0, width - birdWidth - gap, height)
+            main = Pane(if (bird.x == 0) bird.width + gap else 0, 0, width - bird.width - gap, height)
             panes += PaneScene(bird, birdDraws(bird, view, car, options, blinkOn, alert))
         }
         when (view) {
@@ -114,6 +112,35 @@ class SceneBuilder(rig: CameraRig) {
         }
         return panes
     }
+
+    /**
+     * The view that belongs to the area around the car at a point of the bird's-eye view, measured from the top left of
+     * the whole picture. Null on the car itself and elsewhere.
+     */
+    fun viewAt(x: Double, y: Double, width: Int, height: Int, layout: ScreenLayout): MainView? {
+        if (layout == ScreenLayout.FULL) return null
+        val pane = birdPane(width, height, layout)
+        if (x < pane.x || x >= pane.x + pane.width || y < 0 || y >= height) return null
+        val metres = 2 * birdHalfHeight(rig.car, pane) / pane.height
+        val right = (x - pane.x - pane.width / 2.0) * metres
+        val ahead = (pane.height / 2.0 - y) * metres
+        val beside = abs(right) - rig.car.halfWidth
+        val beyond = abs(ahead) - rig.car.halfLength
+        return when {
+            beside <= 0 && beyond <= 0 -> null
+            beyond > beside -> if (ahead > 0) MainView.FRONT else MainView.REAR
+            else -> if (right > 0) MainView.RIGHT else MainView.LEFT
+        }
+    }
+
+    /** The vendor layout gives the bird's-eye view 375 of 1024 columns. */
+    private fun birdPane(width: Int, height: Int, layout: ScreenLayout): Pane {
+        val w = width * 375 / 1024
+        return Pane(if (layout == ScreenLayout.BIRD_LEFT) 0 else width - w, 0, w, height)
+    }
+
+    /** In metres on the road. */
+    private fun birdHalfHeight(car: CarDimensions, pane: Pane) = maxOf(car.halfLength + 2.3, (car.halfWidth + 1.9) / pane.aspect)
 
     private fun specFor(view: MainView, alternate: Boolean): ViewSpec = when (view) {
         MainView.REAR -> if (alternate) ViewSpec(CameraId.REAR, Lens.RAW) else ViewSpec(CameraId.REAR, Lens.PANORAMA, 126.0, pitchDeg = 40.0)
@@ -228,7 +255,7 @@ class SceneBuilder(rig: CameraRig) {
     }
 
     private fun birdDraws(pane: Pane, view: MainView, car: VehicleState, o: SceneOptions, blinkOn: Boolean, alert: BlindSpotAlert): List<Draw> {
-        val halfH = maxOf(rig.car.halfLength + 2.3, (rig.car.halfWidth + 1.9) / pane.aspect)
+        val halfH = birdHalfHeight(rig.car, pane)
         val m = Mat4.multiply(
             Mat4.ortho(halfH * pane.aspect, halfH, 1.0, 40.0),
             Mat4.lookAt(V3(0.0, 0.0, 20.0), V3(0.0, 0.0, 0.0), V3(0.0, 1.0, 0.0)),

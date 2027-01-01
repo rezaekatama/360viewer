@@ -63,6 +63,9 @@ Selama aplikasi asli aktif, dia ikut terbuka saat mundur dan sein, dan kedua apl
 dinonaktifkan, tidak dihapus, dan config-nya tetap bisa diimpor. Langsung coba sambil parkir: injak rem, masukkan gigi
 mundur, lalu nyalakan sein.
 
+Pilihan ini diingat. Ada firmware yang mengaktifkan lagi aplikasi bawaannya setiap kali head unit menyala; aplikasi ini lalu
+langsung menonaktifkannya lagi. Jadi untuk kembali ke aplikasi asli, pakai sakelar ini, bukan pengaturan Android.
+
 **Matikan sakelar ini sebelum menghapus aplikasi ini.** Kalau terlanjur, aktifkan aplikasi asli lewat pengaturan
 aplikasi Android atau `adb shell pm enable com.ivicar.avm`.
 
@@ -75,6 +78,15 @@ Langkah pertama setelah terpasang:
 4. Di versi `standalone`, beri izin *tampil di atas aplikasi lain* supaya bisa terbuka sendiri saat mundur.
 
 *Setelan → Diagnostik* menampilkan sinyal yang diterima dan bisa menirukan sinyal mobil.
+
+### Memilih tampilan
+
+Selain lewat tombol, tampilan bisa dipilih dengan mengetuk area di depan, belakang, kiri, atau kanan mobil di tampak atas. Ketuk area atau
+tombol yang sama sekali lagi untuk tampilan keduanya: gambar kamera apa adanya (depan/belakang) atau sekitar roda (kiri/kanan).
+
+Mode tiap tampilan diingat, juga sesudah head unit dimatikan dan saat mundur membuka tampilan belakang. Tampilan saat sein menyala punya
+ingatan sendiri, jadi memilih tampilan roda saat parkir tidak menghilangkan tampilan blind spot. Saat Anda membuka aplikasi sendiri, yang
+muncul adalah tampilan terakhir yang Anda pilih.
 
 ### Kamera siaga
 

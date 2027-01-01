@@ -3,15 +3,21 @@ package com.viewer360.app
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
+import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import com.viewer360.core.CalibrationPackage
@@ -133,11 +139,60 @@ object OriginalApp {
      * "Disabled by the user" is the state that the system settings offer to undo.
      */
     fun switch(context: Context, on: Boolean) {
+        context.app.prefs.replacing = !on
+        apply(context, on)
+    }
+
+    private fun apply(context: Context, on: Boolean) {
         val state = if (on) PackageManager.COMPONENT_ENABLED_STATE_DEFAULT else PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
         context.packageManager.setApplicationEnabledSetting(PACKAGE, state, 0)
         context.app.signals.reopenInputLines()
         context.app.camera.prepare()
     }
+
+    /**
+     * Some head units turn their own apps on again at every start. What the user has decided holds nevertheless. To be
+     * called once per process; this process may well be a new one because of that very change, see [InputLines].
+     */
+    fun keepReplaced(app: App) {
+        if (!canSwitch(app)) return
+        if (app.prefs.replacing == null && state(app) == State.OFF) app.prefs.replacing = true
+        val main = Handler(Looper.getMainLooper())
+        val check = Runnable { replaceAgain(app) }
+        app.registerReceiver(
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    if (intent.data?.schemeSpecificPart != PACKAGE) return
+                    main.removeCallbacks(check)
+                    main.postDelayed(check, SETTLE_MS)
+                }
+            },
+            IntentFilter(Intent.ACTION_PACKAGE_CHANGED).apply {
+                addAction(Intent.ACTION_PACKAGE_ADDED)
+                addDataScheme("package")
+            },
+        )
+        main.post(check)
+    }
+
+    private fun replaceAgain(app: App) {
+        if (app.prefs.replacing != true || !canSwitch(app) || state(app) != State.ON) return
+        val now = SystemClock.elapsedRealtime()
+        val start = Settings.Global.getInt(app.contentResolver, Settings.Global.BOOT_COUNT, 0).toLong()
+        val times = app.prefs.replacedAt.takeIf { it.firstOrNull() == start }.orEmpty().drop(1).filter { it > now - FIGHT_MS }
+        if (times.size >= FIGHT_TIMES) {
+            // Something insists. Taking turns forever would only keep the head unit busy.
+            Log.w(TAG, "The original app keeps being turned on")
+            return
+        }
+        app.prefs.replacedAt = listOf(start) + times + now
+        Log.i(TAG, "The original app was on again")
+        apply(app, on = false)
+    }
+
+    private const val SETTLE_MS = 300L
+    private const val FIGHT_MS = 300_000L
+    private const val FIGHT_TIMES = 8
 
     /** Asks first, then turns the original app off. */
     fun offerReplacing(activity: Activity, done: () -> Unit = {}) {
