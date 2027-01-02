@@ -77,7 +77,8 @@ class Backdrop(private val app: App, private val onState: (State) -> Unit) : Cam
         feed = f
         tell(State.STARTING)
         f.onPicture = canvas::requestFrame
-        gl.post { canvas.attach(f) }
+        val still = demo != null
+        gl.post { canvas.attach(f, still) }
     }
 
     private fun release() {
@@ -146,9 +147,9 @@ class Backdrop(private val app: App, private val onState: (State) -> Unit) : Cam
         private var request: Request? = null
         private var attached: Feed? = null
         private val painter = Painter()
-        private var builder: SceneBuilder? = null
         private var grid = GridLayout()
         private var drawnAt = 0L
+        private var repeats = false
         private val draw = Runnable { draw() }
 
         @Volatile
@@ -162,6 +163,8 @@ class Backdrop(private val app: App, private val onState: (State) -> Unit) : Cam
             val b = builder ?: SceneBuilder(rig).also { builder = it }
             b.rig = rig
             grid = g
+            // The first time this takes a while, and the camera needs one to open, too.
+            b.around(r.width, r.height, r.view)
             if (r.surface !== request?.surface) {
                 closeWindow()
                 if (!createContext()) return r.surface.release()
@@ -197,8 +200,10 @@ class Backdrop(private val app: App, private val onState: (State) -> Unit) : Cam
             request = null
         }
 
-        fun attach(f: Feed) {
+        /** [still]: there will only be one picture, which is shown again and again for the other app to see that all is well. */
+        fun attach(f: Feed, still: Boolean) {
             detach()
+            repeats = still
             if (createContext() && f.attach()) {
                 attached = f
                 requestFrame()
@@ -209,6 +214,8 @@ class Backdrop(private val app: App, private val onState: (State) -> Unit) : Cam
             attached?.detach()
             attached = null
             live = false
+            gl.removeCallbacks(draw)
+            waiting = false
         }
 
         fun destroy() {
@@ -252,6 +259,10 @@ class Backdrop(private val app: App, private val onState: (State) -> Unit) : Cam
                 closeWindow()
                 return
             }
+            if (repeats && !waiting) {
+                waiting = true
+                gl.postDelayed(draw, REPEAT_MS)
+            }
             if (!live) {
                 live = true
                 main.post { onLive(f) }
@@ -284,6 +295,14 @@ class Backdrop(private val app: App, private val onState: (State) -> Unit) : Cam
 
     private companion object {
         const val RETRY_MS = 300L
+        const val REPEAT_MS = 500L
+
+        /**
+         * Stays when the launcher leaves the screen, as it takes a while to make. Only one backdrop at a time uses it:
+         * the one before has been hidden by then.
+         */
+        @Volatile
+        var builder: SceneBuilder? = null
 
         /** The camera's pictures do not come quite regularly. */
         const val TOLERANCE_MS = 8L

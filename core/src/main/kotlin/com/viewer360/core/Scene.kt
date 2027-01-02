@@ -117,7 +117,7 @@ class SceneBuilder(rig: CameraRig) {
     /** What is around the car, for [view]. Transparent where nothing is, with the colours multiplied by the opacity. */
     fun around(width: Int, height: Int, view: PhotoView): PaneScene {
         val m = view.transform(rig.car)
-        val meshes = faded?.takeIf { it.first === view }?.second ?: surroundMeshes().mapValues { view.faded(it.value, rig.car) }.also { faded = view to it }
+        val meshes = faded?.takeIf { it.first == view }?.second ?: surroundMeshes().mapValues { view.faded(it.value, rig.car) }.also { faded = view to it }
         return PaneScene(Pane(0, 0, width, height), surround(m, meshes) + shadow(m))
     }
 

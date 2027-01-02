@@ -23,6 +23,11 @@ class PhotoView(private val camera: FloatArray, private val middle: Double, priv
         require(camera.size == 16 && camera.all { it.isFinite() } && middle.isFinite())
     }
 
+    override fun equals(other: Any?) =
+        other is PhotoView && other.camera.contentEquals(camera) && other.middle == middle && other.wheelbase == wheelbase && other.fade == fade
+
+    override fun hashCode() = camera.contentHashCode()
+
     /** From this app's world to clip coordinates. */
     fun transform(car: CarDimensions): FloatArray {
         val k = if (wheelbase != null) wheelbase / car.wheelbase else 1.0
@@ -42,8 +47,12 @@ class PhotoView(private val camera: FloatArray, private val middle: Double, priv
         val v = surround.vertices.copyOf()
         for (i in v.indices step floats) v[i + floats - 1] *= weight(v[i].toDouble(), v[i + 1].toDouble(), car, eye).toFloat()
         // Nothing is to be seen of most of the bowl; drawing it would only take time.
-        val seen = surround.indices.toList().chunked(3).filter { t -> t.any { v[(it.toInt() and 0xffff) * floats + floats - 1] > 0f } }
-        return Mesh(surround.format, v, seen.flatten().toShortArray())
+        val all = surround.indices
+        fun seen(i: Int) = v[(all[i].toInt() and 0xffff) * floats + floats - 1] > 0f
+        val kept = ShortArray(all.size)
+        var n = 0
+        for (i in all.indices step 3) if (seen(i) || seen(i + 1) || seen(i + 2)) for (k in 0..2) kept[n++] = all[i + k]
+        return Mesh(surround.format, v, kept.copyOf(n))
     }
 
     internal fun weight(x: Double, y: Double, car: CarDimensions, eye: V3?): Double {
