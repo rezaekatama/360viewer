@@ -40,6 +40,14 @@ class VehicleSignals(private val context: Context, private val prefs: Prefs) {
     var onChange: ((VehicleState) -> Unit)? = null
     var onVoiceCommand: ((Int) -> Unit)? = null
 
+    /** The car itself has told a speed, which then goes before that of the GPS. Many head units only ever say 0. */
+    private var carTellsSpeed = false
+    val speedKnown get() = carTellsSpeed || context.app.gps.known
+
+    fun onGpsSpeed(kmh: Int) {
+        if (!carTellsSpeed) update { it.copy(speedKmh = kmh) }
+    }
+
     /** Shown on the diagnostics screen. */
     var lastBroadcast: String? = null
         private set
@@ -107,7 +115,12 @@ class VehicleSignals(private val context: Context, private val prefs: Prefs) {
             for (key in VehicleProtocol.BROADCAST_KEYS) {
                 val value = intent.getStringExtra(key) ?: continue
                 lastBroadcast = "$key $value"
-                update { VehicleProtocol.applyBroadcast(it, key, value) }
+                update { s ->
+                    val next = VehicleProtocol.applyBroadcast(s, key, value)
+                    if (key == "speed" && next.speedKmh > 0) carTellsSpeed = true
+                    // A 0 that is all the car ever says must not replace what the GPS knows.
+                    if (key == "speed" && !carTellsSpeed) s else next
+                }
             }
         }
     }
@@ -124,7 +137,10 @@ class VehicleSignals(private val context: Context, private val prefs: Prefs) {
         // Kept for the lifetime of the object: the service only holds them through the binder.
         private val ints = mapOf(
             "canbus.Angle" to intCallback { s, v -> VehicleProtocol.applyShareSteering(s, v) },
-            "canbus.SpeedInfo" to intCallback { s, v -> VehicleProtocol.applyShareSpeed(s, v) },
+            "canbus.SpeedInfo" to intCallback { s, v ->
+                if (v > 0) carTellsSpeed = true
+                if (carTellsSpeed) VehicleProtocol.applyShareSpeed(s, v) else s
+            },
         )
         private val strings = mapOf(
             "canbus.RadarFront" to stringCallback { s, v -> VehicleProtocol.applyShareRadar(s, true, v) },

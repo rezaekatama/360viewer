@@ -103,7 +103,14 @@ aplikasi navigasinya. Kartu tidak tampil saat mundur, dan bisa dimatikan di *Set
   Viewer". Notifikasi aplikasi lain tidak dibaca. Ini bukan jalur resmi, jadi bisa berubah saat Maps diperbarui.
 
 Kalau keduanya memandu, CarPlay yang tampil. CarLink membuang arahnya kalau iPhone diam 30 detik, misalnya di lampu merah; arah terakhir
-lalu ditahan dan diredupkan, sampai 10 menit selama mobil diam. Kalau head unit tidak memberi tahu kecepatan, hanya sampai 1 menit.
+lalu ditahan dan diredupkan, sampai 10 menit selama mobil diam. Tanpa kecepatan mobil (GPS belum dapat sinyal atau belum diizinkan), hanya sampai 1 menit.
+
+### Kecepatan mobil
+
+Kalau mobil tidak mengirim kecepatan ke head unit, aplikasi memakai GPS head unit: untuk *Lampu sein hanya di bawah* dan *Tutup di atas*,
+dan untuk kartu navigasi. GPS hanya dinyalakan selama salah satunya membutuhkan, dan lokasinya tidak disimpan atau dikirim. Versi
+`standalone` perlu izin lokasi: *Setelan → Kecepatan mobil dari GPS*. Di tempat tanpa sinyal GPS, kecepatan dianggap 0, jadi tampilan
+tetap terbuka saat sein.
 
 ### Kamera siaga
 

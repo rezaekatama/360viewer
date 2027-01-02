@@ -247,4 +247,7 @@
     <string name="navigation_no_widget">CarLink tidak menyediakan arah navigasi di head unit ini</string>
     <string name="navigation_no_screen">Head unit ini tidak punya layar izinnya</string>
     <string name="navigation_closed">Aplikasi navigasi tidak bisa dibuka</string>
+    <string name="pref_gps">Kecepatan mobil dari GPS</string>
+    <string name="pref_gps_ok">Siap. Dipakai untuk batas kecepatan di bawah dan untuk kartu navigasi; lokasi tidak disimpan.</string>
+    <string name="pref_gps_missing">Perlu izin lokasi – ketuk. Di Android 10 ke atas pilih “Izinkan sepanjang waktu”. Lokasi tidak disimpan.</string>
 </resources>

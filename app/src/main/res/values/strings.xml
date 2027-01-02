@@ -247,4 +247,7 @@
     <string name="navigation_no_widget">CarLink offers no directions on this head unit</string>
     <string name="navigation_no_screen">This head unit has no screen for that permission</string>
     <string name="navigation_closed">The navigation app could not be opened</string>
+    <string name="pref_gps">Speed of the car from GPS</string>
+    <string name="pref_gps_ok">Ready. Used for the speed limits below and for the navigation card; the location is not stored.</string>
+    <string name="pref_gps_missing">Needs the location permission – tap. From Android 10 on, choose “Allow all the time”. The location is not stored.</string>
 </resources>

@@ -120,8 +120,8 @@ class CarPlayDirections(private val app: App, private val onChange: () -> Unit) 
             handler.removeCallbacks(this)
             val now = System.currentTimeMillis()
             val speed = app.signals.state.speedKmh / 3.6
-            // Many head units never tell the speed, and then it reads 0.
-            if (speed > 0) memory.speedKnown = true
+            // Otherwise it reads 0 as well.
+            memory.speedKnown = app.signals.speedKnown
             if (tickedAt != 0L) memory.moved(speed * ((now - tickedAt) / 1000.0).coerceIn(0.0, 3.0))
             val t = memory.current(now)
             val held = t != null && t.heldSince != 0L

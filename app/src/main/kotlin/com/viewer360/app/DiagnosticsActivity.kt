@@ -71,11 +71,13 @@ class DiagnosticsActivity : Activity() {
     override fun onStart() {
         super.onStart()
         app.signals.acquire()
+        app.gps.watched = true
         handler.post(update)
     }
 
     override fun onStop() {
         handler.removeCallbacks(update)
+        app.gps.watched = false
         app.signals.release()
         super.onStop()
     }
@@ -90,6 +92,7 @@ class DiagnosticsActivity : Activity() {
                 appendLine("last broadcast    ${s.lastBroadcast ?: "–"}")
                 appendLine("camera            ${app.camera.report}")
                 appendLine("navigation        ${app.navigation.report}")
+                appendLine("GPS speed         ${app.gps.report}")
                 appendLine("overlay allowed   ${Settings.canDrawOverlays(this@DiagnosticsActivity)}")
                 appendLine()
                 appendLine(s.state.toString().replace(", ", "\n  ").replace("(", "(\n  "))

@@ -38,6 +38,7 @@ class Navigation(private val app: App) {
     }
 
     private fun pick() {
+        app.gps.sync()
         val m = maps.turn
         val next = chooseTurn(carPlay.turn, m)
         fromMaps = next != null && next === m

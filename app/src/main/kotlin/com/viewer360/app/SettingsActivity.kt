@@ -4,6 +4,7 @@ package com.viewer360.app
 
 import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.preference.EditTextPreference
@@ -43,12 +44,14 @@ class SettingsActivity : ToolActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
         if (requestCode == CarPlayDirections.REQUEST) app.navigation.carPlay.answered()
+        if (requestCode == GpsSpeed.REQUEST) GpsSpeed.answered(this, permissions.firstOrNull(), grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
     }
 
     class Page : PreferenceFragment(), SharedPreferences.OnSharedPreferenceChangeListener {
         private lateinit var overlay: Preference
         private lateinit var carPlay: Preference
         private lateinit var maps: Preference
+        private lateinit var gps: Preference
         private var original: SwitchPreference? = null
         private val exchange get() = (activity as SettingsActivity).exchange
 
@@ -113,6 +116,7 @@ class SettingsActivity : ToolActivity() {
                 overlay = link(R.string.pref_overlay) {
                     startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${activity.packageName}")))
                 }
+                gps = link(R.string.pref_gps) { GpsSpeed.ask(activity) }
                 switch(Prefs.ON_TURN, R.string.pref_on_turn, true)
                 switch(Prefs.ON_HAZARD, R.string.pref_on_hazard, true)
                 switch(Prefs.ON_DOOR, R.string.pref_on_door, true)
@@ -249,7 +253,9 @@ class SettingsActivity : ToolActivity() {
             super.onResume()
             showOriginal()
             activity.app.navigation.sync()
+            activity.app.gps.sync()
             showNavigation()
+            gps.setSummary(if (GpsSpeed.missing(activity) == null) R.string.pref_gps_ok else R.string.pref_gps_missing)
             overlay.setSummary(if (Settings.canDrawOverlays(activity)) R.string.pref_overlay_ok else R.string.pref_overlay_missing)
             preferenceManager.sharedPreferences.registerOnSharedPreferenceChangeListener(this)
         }
@@ -281,6 +287,7 @@ class SettingsActivity : ToolActivity() {
                 key != null && key.startsWith("quadrant_") && !app.prefs.gridChoice.valid -> toast(getString(R.string.quadrant_invalid))
             }
             app.display.policy.settings = app.prefs.triggers()
+            app.gps.sync()
         }
     }
 }
