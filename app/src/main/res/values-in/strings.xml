@@ -250,4 +250,6 @@
     <string name="pref_gps">Kecepatan mobil dari GPS</string>
     <string name="pref_gps_ok">Siap. Dipakai untuk batas kecepatan di bawah dan untuk kartu navigasi; lokasi tidak disimpan.</string>
     <string name="pref_gps_missing">Perlu izin lokasi – ketuk. Di Android 10 ke atas pilih “Izinkan sepanjang waktu”. Lokasi tidak disimpan.</string>
+    <string name="pref_backdrop">Latar untuk AirCarLauncher</string>
+    <string name="pref_backdrop_sum">Izinkan AirCarLauncher menampilkan gambar kamera di sekeliling mobil sebagai latar. Nyalakan juga di pengaturan launcher.</string>
 </resources>

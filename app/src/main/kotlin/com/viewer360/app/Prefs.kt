@@ -143,6 +143,9 @@ class Prefs(context: Context) {
     /** Show the next turn of a navigation app. */
     val navigationCard get() = raw.getBoolean(NAVIGATION_CARD, true)
 
+    /** AirCarLauncher may show the surroundings behind its car. */
+    val backdrop get() = raw.getBoolean(BACKDROP, false)
+
     val blindSpotView get() = raw.getBoolean(BLIND_VIEW, true)
 
     /** Whether this app is to take the original one's place; null if never decided. */
@@ -215,6 +218,7 @@ class Prefs(context: Context) {
         const val PLATE_EXPIRY = "plate_expiry"
         const val PLATE_COLOUR = "plate_colour"
         const val BLIND_VIEW = "blind_view"
+        const val BACKDROP = "backdrop"
         const val NAVIGATION_CARD = "navigation_card"
         const val BLIND_DETECTION = "blind_detection"
         const val BLIND_SOUND = "blind_sound"

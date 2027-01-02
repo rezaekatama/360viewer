@@ -27,6 +27,8 @@
         <package android:name="com.google.android.apps.maps" />
         <package android:name="com.carlink.app" />
         <package android:name="com.shihab.diplay" />
+        <!-- Shows the surroundings behind its car, if the driver allows it. -->
+        <package android:name="com.ekatama.carlauncher" />
     </queries>
 
     <application
@@ -77,6 +79,15 @@
         <service
             android:name=".AvmService"
             android:exported="false" />
+        <!-- Serves AirCarLauncher only, and only if that is turned on in the settings; the service checks both. -->
+        <service
+            android:name=".BackdropService"
+            android:exported="true"
+            tools:ignore="ExportedService">
+            <intent-filter>
+                <action android:name="com.viewer360.app.BACKDROP" />
+            </intent-filter>
+        </service>
         <!-- Reads the directions of Google Maps, other notifications are ignored. -->
         <service
             android:name=".MapsListener"

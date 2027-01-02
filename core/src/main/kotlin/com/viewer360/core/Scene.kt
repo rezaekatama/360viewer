@@ -75,12 +75,14 @@ class SceneBuilder(rig: CameraRig) {
             if (field != value) {
                 field = value
                 bowl = null
+                faded = null
                 flat.clear()
                 overlays.clear()
             }
         }
 
     private var bowl: Map<CameraId, Mesh>? = null
+    private var faded: Pair<PhotoView, Map<CameraId, Mesh>>? = null
     private val flat = HashMap<Any, Pair<FlatView, Mesh>>()
     private val overlays = LinkedHashMap<Any, Mesh>()
 
@@ -110,6 +112,13 @@ class SceneBuilder(rig: CameraRig) {
             }
         }
         return panes
+    }
+
+    /** What is around the car, for [view]. Transparent where nothing is, with the colours multiplied by the opacity. */
+    fun around(width: Int, height: Int, view: PhotoView): PaneScene {
+        val m = view.transform(rig.car)
+        val meshes = faded?.takeIf { it.first === view }?.second ?: surroundMeshes().mapValues { view.faded(it.value, rig.car) }.also { faded = view to it }
+        return PaneScene(Pane(0, 0, width, height), surround(m, meshes) + shadow(m))
     }
 
     /**
@@ -174,10 +183,10 @@ class SceneBuilder(rig: CameraRig) {
     private fun wheelAngle(car: VehicleState, o: SceneOptions) =
         (if (o.invertSteering) -car.steering else car.steering) * o.maxWheelAngleDeg
 
-    private fun surround(transform: FloatArray): List<Draw> {
-        val meshes = bowl ?: SurroundModel.build(rig).also { bowl = it }
-        return meshes.map { (id, m) -> Draw(m, transform, Blend.ADD, cull = true, camera = id) }
-    }
+    private fun surroundMeshes() = bowl ?: SurroundModel.build(rig).also { bowl = it }
+
+    private fun surround(transform: FloatArray, meshes: Map<CameraId, Mesh> = surroundMeshes()) =
+        meshes.map { (id, m) -> Draw(m, transform, Blend.ADD, cull = true, camera = id) }
 
     private fun appearance(car: VehicleState, o: SceneOptions, blinkOn: Boolean) = CarAppearance(
         model = o.model,
@@ -361,7 +370,7 @@ uniform highp mat4 uTexMatrix;
 void main() {
     highp vec2 uv = clamp(vUv, 0.002, 0.998) * uQuadrant.zw + uQuadrant.xy;
     highp vec2 st = (uTexMatrix * vec4(uv.x, 1.0 - uv.y, 0.0, 1.0)).xy;
-    gl_FragColor = vec4(texture2D(uTexture, st).rgb * vWeight, 1.0);
+    gl_FragColor = vec4(texture2D(uTexture, st).rgb * vWeight, vWeight);
 }
 """
 

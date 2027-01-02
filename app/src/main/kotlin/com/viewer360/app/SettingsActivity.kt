@@ -97,6 +97,7 @@ class SettingsActivity : ToolActivity() {
                     NumberPlate.cleanExpiry(it) ?: null.also { toast(getString(R.string.plate_expiry_invalid)) }
                 }
                 list(Prefs.PLATE_COLOUR, R.string.pref_plate_colour, resources.getStringArray(R.array.plate_colours))
+                switch(Prefs.BACKDROP, R.string.pref_backdrop, false, R.string.pref_backdrop_sum)
             }
             category(screen, R.string.cat_blind) {
                 switch(Prefs.BLIND_VIEW, R.string.pref_blind_view, true, R.string.pref_blind_view_sum)

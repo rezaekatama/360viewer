@@ -250,4 +250,6 @@
     <string name="pref_gps">Speed of the car from GPS</string>
     <string name="pref_gps_ok">Ready. Used for the speed limits below and for the navigation card; the location is not stored.</string>
     <string name="pref_gps_missing">Needs the location permission – tap. From Android 10 on, choose “Allow all the time”. The location is not stored.</string>
+    <string name="pref_backdrop">Background for AirCarLauncher</string>
+    <string name="pref_backdrop_sum">Let AirCarLauncher show the camera picture around the car as its background. Turn it on in the settings of the launcher, too.</string>
 </resources>

@@ -41,17 +41,28 @@ object SurroundModel {
     private fun surfacePoint(car: CarDimensions, shape: BowlShape, around: Double, outward: Double): V3 {
         val a = around * 2 * Math.PI
         val dir = V3(sin(a), cos(a), 0.0)
-        // Start slightly inside the body so that no gap shows between car and ground.
-        val hw = car.halfWidth - 0.08
-        val hl = car.halfLength - 0.08
-        val toBody = minOf(
-            if (abs(dir.x) < 1e-9) Double.MAX_VALUE else hw / abs(dir.x),
-            if (abs(dir.y) < 1e-9) Double.MAX_VALUE else hl / abs(dir.y),
-        )
+        val toBody = toBody(car, dir.x, dir.y)
         // Finer rings close to the car, where the driver looks and where perspective is strongest.
         val d = shape.reach * outward * (0.45 + 0.55 * outward)
         val rise = maxOf(0.0, d - shape.flat)
         return V3(dir.x * (toBody + d), dir.y * (toBody + d), shape.curve * rise * rise)
+    }
+
+    /** How far the surface begins from the middle of the car in a direction of length 1. */
+    private fun toBody(car: CarDimensions, x: Double, y: Double): Double {
+        // Start slightly inside the body so that no gap shows between car and ground.
+        val hw = car.halfWidth - 0.08
+        val hl = car.halfLength - 0.08
+        return minOf(
+            if (abs(x) < 1e-9) Double.MAX_VALUE else hw / abs(x),
+            if (abs(y) < 1e-9) Double.MAX_VALUE else hl / abs(y),
+        )
+    }
+
+    /** How far a point of the surface is from its beginning, along the line from the middle of the car. */
+    internal fun beyondBody(car: CarDimensions, x: Double, y: Double): Double {
+        val r = hypot(x, y)
+        return if (r < 1e-9) 0.0 else r - toBody(car, x / r, y / r)
     }
 
     /** Weights in [CameraId] order; they add up to 1 wherever at least one camera sees the point. */

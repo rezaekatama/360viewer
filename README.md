@@ -112,6 +112,12 @@ dan untuk kartu navigasi. GPS hanya dinyalakan selama salah satunya membutuhkan,
 `standalone` perlu izin lokasi: *Setelan → Kecepatan mobil dari GPS*. Di tempat tanpa sinyal GPS, kecepatan dianggap 0, jadi tampilan
 tetap terbuka saat sein.
 
+### Latar untuk AirCarLauncher
+
+AirCarLauncher bisa memakai gambar kamera di sekeliling mobil sebagai latar, di belakang foto mobilnya dan dengan tepi yang memudar.
+Izinkan lewat *Setelan → Latar untuk AirCarLauncher*; aplikasi lain tidak bisa mengambil gambarnya. Saat mundur, sein, atau 360 Viewer
+dibuka, kamera langsung dipakai tampilan 360. Cara menyambungkannya dari sisi launcher ada di [docs/LATAR_LAUNCHER.md](docs/LATAR_LAUNCHER.md).
+
 ### Kamera siaga
 
 Membuka kamera dari nol makan waktu satu sampai dua detik, dan selama itu gambarnya hitam. Karena itu kamera tetap siap di

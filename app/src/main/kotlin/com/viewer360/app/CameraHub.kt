@@ -31,6 +31,17 @@ import java.util.concurrent.TimeUnit
  * Public methods are called on the main thread.
  */
 class CameraHub(private val app: App) {
+    /** Shows the surroundings as a decoration. Every view that opens takes the camera from it. */
+    interface Guest {
+        /** Returns when its feed is free for another context. */
+        fun leave()
+
+        /** The camera may be free again. */
+        fun comeBack()
+    }
+
+    enum class Visit { WELCOME, BUSY, REFUSED }
+
     private data class Setup(val id: String, val width: Int, val height: Int)
 
     private val main = Handler(Looper.getMainLooper())
@@ -44,6 +55,14 @@ class CameraHub(private val app: App) {
     private var user: Any? = null
     private var onFailure: (String) -> Unit = {}
     private var asleep = false
+    private var guest: Guest? = null
+
+    /** What the guest is to show. */
+    val visited: Feed? get() = if (guest != null && user === guest) feed else null
+
+    /** Another app that wants the camera gets it, since only a guest is looking. */
+    @Volatile
+    private var polite = false
 
     /** Whether the camera may stay open while nobody is looking. */
     @Volatile
@@ -89,7 +108,10 @@ class CameraHub(private val app: App) {
                 // An open camera could keep a head unit from sleeping, and may not survive that.
                 asleep = intent.action == Intent.ACTION_SCREEN_OFF
                 main.removeCallbacks(prepare)
-                if (asleep) prepare() else main.postDelayed(prepare, WAKE_MS)
+                if (asleep) {
+                    dismissGuest()
+                    prepare()
+                } else main.postDelayed(prepare, WAKE_MS)
             }
         }
         app.registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_OFF).apply { addAction(Intent.ACTION_SCREEN_ON) })
@@ -97,7 +119,10 @@ class CameraHub(private val app: App) {
         main.postDelayed({ prepare() }, BOOT_MS)
     }
 
-    private val prepare = Runnable { prepare() }
+    private val prepare = Runnable {
+        prepare()
+        invite()
+    }
 
     /** Brings the camera into the state it should have while nobody is looking, also after a change of settings. */
     fun prepare() {
@@ -126,6 +151,7 @@ class CameraHub(private val app: App) {
 
     /** The view is about to open: no need to wait for it before asking for pictures. */
     fun expect() {
+        dismissGuest()
         if (user != null || app.prefs.demo || CameraFrameSource.unavailability(app, app.prefs.cameraId) != null) return
         user = EXPECTED
         onFailure = {}
@@ -138,6 +164,36 @@ class CameraHub(private val app: App) {
 
     /** [onFailure] is called on the main thread when the camera cannot be used after several attempts. */
     fun start(user: Any, onFailure: (String) -> Unit): Feed {
+        dismissGuest()
+        return begin(user, onFailure)
+    }
+
+    /** For a [Guest], who is called back whenever it is worth trying again. If it is welcome, it gets [visited]. */
+    fun visit(guest: Guest, onFailure: (String) -> Unit): Visit {
+        this.guest = guest
+        if (user != null && user !== guest || asleep) return Visit.BUSY
+        if (app.prefs.demo || CameraFrameSource.unavailability(app, app.prefs.cameraId) != null || OriginalApp.state(app) == OriginalApp.State.ON) return Visit.REFUSED
+        polite = true
+        begin(guest, onFailure)
+        return Visit.WELCOME
+    }
+
+    private fun dismissGuest() {
+        val g = guest ?: return
+        if (user !== g) return
+        g.leave()
+        polite = false
+        user = null
+        unused = true
+        // Whoever comes next waits for the pictures from now on.
+        worker.post { wanted = false }
+    }
+
+    private fun invite() {
+        if (user == null) guest?.comeBack()
+    }
+
+    private fun begin(user: Any, onFailure: (String) -> Unit): Feed {
         this.user = user
         this.onFailure = onFailure
         main.removeCallbacks(giveUp)
@@ -151,8 +207,15 @@ class CameraHub(private val app: App) {
 
     /** The feed has to be detached by now. Does nothing if somebody else has taken over from [user]. */
     fun stop(user: Any) {
-        if (this.user !== user) return
+        if (this.user !== user) {
+            if (user === guest) guest = null
+            return
+        }
         this.user = null
+        if (user === guest) {
+            guest = null
+            polite = false
+        } else main.post(::invite)
         unused = true
         worker.post { wanted = false }
         // Also replaces a feed that did not survive, so that the next opening does not have to.
@@ -350,7 +413,10 @@ class CameraHub(private val app: App) {
         override fun onDisconnected(camera: CameraDevice) {
             camera.close()
             if (mine != generation) return
-            if (wanted) failed("disconnected")
+            if (wanted && polite) {
+                close()
+                main.post { if (user != null && user === guest) onFailure("another app needs it") }
+            } else if (wanted) failed("disconnected")
             else {
                 // Another app needs it. The next use of the view gets it back.
                 Log.i(TAG, "Camera handed over")
