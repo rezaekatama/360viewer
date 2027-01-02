@@ -216,6 +216,7 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     }
 
     /** Keeps buttons and messages off the bird's-eye view, unless that leaves too little room for fingers. */
+    @SuppressLint("RtlHardcoded") // the layout of the picture does not depend on the language
     private fun placeControls() {
         val width = surround.width
         if (width == 0) return

@@ -45,7 +45,7 @@ object Guides {
             val w = pathHalfWidth(d)
             // Between the lines alongside, as see-through lines would show darker where they cross.
             val inner = edge - w
-            val n = 12
+            val n = 36
             for (i in 0 until n) {
                 val x0 = -inner + 2 * inner * i / n
                 val x1 = -inner + 2 * inner * (i + 1) / n
