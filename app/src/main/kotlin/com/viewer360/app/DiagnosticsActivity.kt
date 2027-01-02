@@ -89,6 +89,7 @@ class DiagnosticsActivity : Activity() {
                 appendLine("original app      ${OriginalApp.state(this@DiagnosticsActivity).name.lowercase()}")
                 appendLine("last broadcast    ${s.lastBroadcast ?: "–"}")
                 appendLine("camera            ${app.camera.report}")
+                appendLine("navigation        ${app.navigation.report}")
                 appendLine("overlay allowed   ${Settings.canDrawOverlays(this@DiagnosticsActivity)}")
                 appendLine()
                 appendLine(s.state.toString().replace(", ", "\n  ").replace("(", "(\n  "))

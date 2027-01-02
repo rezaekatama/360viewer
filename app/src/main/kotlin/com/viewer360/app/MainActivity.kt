@@ -24,6 +24,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import com.viewer360.core.BlindSpotAlert
 import com.viewer360.core.CalibrationData
 import com.viewer360.core.CameraId
@@ -62,8 +63,9 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
     private lateinit var rotateButton: View
     private val hideNav = Runnable { nav.visibility = View.GONE }
 
-    /** Messages above the chosen view. */
-    private lateinit var top: LinearLayout
+    /** The next turn and the messages, along the top of the chosen view. */
+    private lateinit var header: LinearLayout
+    private lateinit var turnCard: TurnCard
 
     /** Says for a moment what is being shown. */
     private lateinit var modeLabel: TextView
@@ -132,14 +134,23 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
             setPadding(dp(14), dp(5), dp(14), dp(5))
             visibility = View.GONE
         }
-        top = LinearLayout(this).apply {
+        val messages = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             addView(banner, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             addView(spot, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(4) })
             addView(modeLabel, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(8) })
         }
-        root.addView(top, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+        turnCard = TurnCard(this).apply {
+            setOnClickListener {
+                if (!app.navigation.open(this@MainActivity)) Toast.makeText(this@MainActivity, R.string.navigation_closed, Toast.LENGTH_SHORT).show()
+            }
+        }
+        header = LinearLayout(this).apply {
+            addView(turnCard, LinearLayout.LayoutParams(dp(250), WRAP_CONTENT).apply { setMargins(dp(8), dp(8), dp(8), 0) })
+            addView(messages, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        }
+        root.addView(header, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
         monitor = BlindSpotMonitor(surround) { refresh() }
 
         nav = LinearLayout(this).apply { setPadding(dp(4), dp(4), dp(4), dp(4)) }
@@ -222,7 +233,7 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
         if (width == 0) return
         val pane = picker.mainPane(width, surround.height, app.prefs.layout)
         val narrow = pane.width < nav.childCount * dp(44)
-        for (v in listOf<View>(nav, top)) {
+        for (v in listOf<View>(nav, header)) {
             val p = v.layoutParams as FrameLayout.LayoutParams
             val w = if (narrow) width else pane.width
             val x = if (narrow) 0 else pane.x
@@ -233,6 +244,9 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
             v.layoutParams = p
         }
     }
+
+    /** Not in reverse gear, where the whole picture counts. */
+    private fun showTurn() = turnCard.show(app.navigation.turn.takeUnless { app.signals.state.reversing })
 
     private fun modeName(d: DisplayController, s: VehicleState): String {
         fun named(view: Int, flavour: Int) = getString(view) + " · " + getString(flavour)
@@ -319,6 +333,8 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
         super.onStart()
         app.signals.acquire()
         app.prefs.raw.registerOnSharedPreferenceChangeListener(this)
+        app.navigation.onChange = ::showTurn
+        app.navigation.carPlay.watch(true)
         app.display.attach(this)
     }
 
@@ -327,6 +343,8 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
         leaving = false
         reversing = false
         mode = ""
+        app.navigation.onChange = null
+        app.navigation.carPlay.watch(false)
         app.display.detach(this)
         app.prefs.raw.unregisterOnSharedPreferenceChangeListener(this)
         app.signals.release()
@@ -437,6 +455,7 @@ class MainActivity : Activity(), DisplayController.Screen, SharedPreferences.OnS
         if (s.reversing && !reversing) hideNavNow()
         reversing = s.reversing
         placeControls()
+        showTurn()
         val name = modeName(d, s)
         if (resumed && name != mode) {
             mode = name

@@ -91,6 +91,20 @@ Mode tiap tampilan diingat, juga sesudah head unit dimatikan dan saat mundur mem
 ingatan sendiri, jadi memilih tampilan roda saat parkir tidak menghilangkan tampilan blind spot. Saat Anda membuka aplikasi sendiri, yang
 muncul adalah tampilan terakhir yang Anda pilih.
 
+### Kartu navigasi
+
+Selama ada rute, belokan berikutnya tampil di pojok gambar kamera: panah, jarak, jalan, dan waktu tiba. Ketuk kartunya untuk membuka
+aplikasi navigasinya. Kartu tidak tampil saat mundur, dan bisa dimatikan di *Setelan → Kartu navigasi*.
+
+- **CarPlay**: dibaca dari widget navigasi CarLink (atau DiPlay). Versi `system` menyambung sendiri; di versi `standalone`, ketuk
+  *CarPlay* di setelan itu dan setujui dengan centang "selalu izinkan". Hanya muncul kalau aplikasi peta di iPhone mengirim arahnya
+  ke mobil, seperti Apple Maps.
+- **Google Maps di head unit**: dibaca dari notifikasinya. Ketuk *Google Maps* di setelan itu dan aktifkan "Kartu navigasi 360
+  Viewer". Notifikasi aplikasi lain tidak dibaca. Ini bukan jalur resmi, jadi bisa berubah saat Maps diperbarui.
+
+Kalau keduanya memandu, CarPlay yang tampil. CarLink membuang arahnya kalau iPhone diam 30 detik, misalnya di lampu merah; arah terakhir
+lalu ditahan dan diredupkan, sampai 10 menit selama mobil diam. Kalau head unit tidak memberi tahu kecepatan, hanya sampai 1 menit.
+
 ### Kamera siaga
 
 Membuka kamera dari nol makan waktu satu sampai dua detik, dan selama itu gambarnya hitam. Karena itu kamera tetap siap di

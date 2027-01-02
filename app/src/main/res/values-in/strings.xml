@@ -232,4 +232,19 @@
     <string name="import_none">Tidak ada kalibrasi di %1$s. Paket kalibrasi harus dihitung dulu; yang diimpor adalah hasilnya.</string>
     <string name="pref_standby">Kamera siaga</string>
     <string name="pref_standby_sum">Tampilan terbuka tanpa menunggu kamera. Aplikasi lain tetap bisa memakai kameranya. Perlu layanan latar belakang.</string>
+
+    <string name="cat_navigation">Kartu navigasi</string>
+    <string name="pref_navigation">Tampilkan kartu navigasi</string>
+    <string name="pref_navigation_sum">Belokan berikutnya di pojok gambar kamera, selama ada rute. Tidak tampil saat mundur.</string>
+    <string name="pref_navigation_carplay">CarPlay (CarLink/DiPlay)</string>
+    <string name="pref_navigation_maps">Google Maps di head unit</string>
+    <string name="navigation_access">Kartu navigasi 360 Viewer</string>
+    <string name="navigation_ready">Tersambung</string>
+    <string name="navigation_connect">Belum tersambung – ketuk untuk menyambungkan</string>
+    <string name="navigation_allow">Perlu izin akses notifikasi – ketuk, lalu aktifkan “Kartu navigasi 360 Viewer”</string>
+    <string name="navigation_no_carlink">CarLink belum terpasang</string>
+    <string name="navigation_no_maps">Google Maps belum terpasang</string>
+    <string name="navigation_no_widget">CarLink tidak menyediakan arah navigasi di head unit ini</string>
+    <string name="navigation_no_screen">Head unit ini tidak punya layar izinnya</string>
+    <string name="navigation_closed">Aplikasi navigasi tidak bisa dibuka</string>
 </resources>

@@ -37,11 +37,18 @@ class SettingsActivity : ToolActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        exchange.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == CarPlayDirections.REQUEST) app.navigation.carPlay.answered()
+        else exchange.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        if (requestCode == CarPlayDirections.REQUEST) app.navigation.carPlay.answered()
     }
 
     class Page : PreferenceFragment(), SharedPreferences.OnSharedPreferenceChangeListener {
         private lateinit var overlay: Preference
+        private lateinit var carPlay: Preference
+        private lateinit var maps: Preference
         private var original: SwitchPreference? = null
         private val exchange get() = (activity as SettingsActivity).exchange
 
@@ -92,6 +99,14 @@ class SettingsActivity : ToolActivity() {
                 switch(Prefs.BLIND_VIEW, R.string.pref_blind_view, true, R.string.pref_blind_view_sum)
                 switch(Prefs.BLIND_DETECTION, R.string.pref_blind_detection, false, R.string.pref_blind_detection_sum)
                 switch(Prefs.BLIND_SOUND, R.string.pref_blind_sound, true)
+            }
+            category(screen, R.string.cat_navigation) {
+                switch(Prefs.NAVIGATION_CARD, R.string.pref_navigation, true, R.string.pref_navigation_sum)
+                carPlay = link(R.string.pref_navigation_carplay, action = ::linkCarPlay)
+                maps = link(R.string.pref_navigation_maps) {
+                    runCatching { startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")) }
+                        .onFailure { toast(getString(R.string.navigation_no_screen)) }
+                }
             }
             category(screen, R.string.cat_trigger) {
                 switch(Prefs.SERVICE, R.string.pref_service, true)
@@ -206,6 +221,26 @@ class SettingsActivity : ToolActivity() {
             }
         }
 
+        private fun linkCarPlay() {
+            when (activity.app.navigation.carPlay.link(activity)) {
+                CarPlayDirections.Link.LINKED, CarPlayDirections.Link.ASKING -> Unit
+                CarPlayDirections.Link.NO_CARLINK -> toast(getString(R.string.navigation_no_carlink))
+                CarPlayDirections.Link.NO_WIDGET -> toast(getString(R.string.navigation_no_widget))
+                CarPlayDirections.Link.NO_CONSENT_SCREEN -> toast(getString(R.string.navigation_no_screen))
+            }
+            showNavigation()
+        }
+
+        private fun showNavigation() {
+            val on = activity.app.prefs.navigationCard
+            carPlay.isEnabled = on
+            maps.isEnabled = on
+            val link = activity.app.navigation.carPlay
+            carPlay.setSummary(if (link.linked) R.string.navigation_ready else if (link.installed) R.string.navigation_connect else R.string.navigation_no_carlink)
+            val installed = activity.packageManager.getLaunchIntentForPackage(MapsDirections.PACKAGE) != null
+            maps.setSummary(if (!installed) R.string.navigation_no_maps else if (MapsListener.isAllowed(activity)) R.string.navigation_ready else R.string.navigation_allow)
+        }
+
         private fun showOriginal() {
             original?.isChecked = OriginalApp.state(activity) == OriginalApp.State.OFF
         }
@@ -213,6 +248,8 @@ class SettingsActivity : ToolActivity() {
         override fun onResume() {
             super.onResume()
             showOriginal()
+            activity.app.navigation.sync()
+            showNavigation()
             overlay.setSummary(if (Settings.canDrawOverlays(activity)) R.string.pref_overlay_ok else R.string.pref_overlay_missing)
             preferenceManager.sharedPreferences.registerOnSharedPreferenceChangeListener(this)
         }
@@ -236,6 +273,10 @@ class SettingsActivity : ToolActivity() {
                     app.camera.prepare()
                 }
                 key == Prefs.DEMO || key == Prefs.CAMERA_ID || key == Prefs.RESOLUTION -> app.camera.prepare()
+                key == Prefs.NAVIGATION_CARD -> {
+                    app.navigation.sync()
+                    showNavigation()
+                }
                 key == Prefs.GPIO -> app.signals.reopenInputLines()
                 key != null && key.startsWith("quadrant_") && !app.prefs.gridChoice.valid -> toast(getString(R.string.quadrant_invalid))
             }

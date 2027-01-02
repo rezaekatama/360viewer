@@ -22,6 +22,8 @@ class App : Application() {
         private set
     lateinit var camera: CameraHub
         private set
+    lateinit var navigation: Navigation
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -34,9 +36,12 @@ class App : Application() {
         display = DisplayController(this)
         signals.onChange = display::onVehicle
         signals.onVoiceCommand = display::onVoice
+        navigation = Navigation(this)
         AvmService.sync(this)
         OriginalApp.keepReplaced(this)
         prefs.prepareCar()
+        // Nobody is waiting for it, unlike for the view that may be about to open.
+        Handler(Looper.getMainLooper()).postDelayed(navigation::sync, 2_000)
     }
 }
 
