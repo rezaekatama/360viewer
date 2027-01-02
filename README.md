@@ -116,7 +116,8 @@ tetap terbuka saat sein.
 
 AirCarLauncher bisa memakai gambar kamera di sekeliling mobil sebagai latar, di belakang foto mobilnya dan dengan tepi yang memudar.
 Izinkan lewat *Setelan → Latar untuk AirCarLauncher*; aplikasi lain tidak bisa mengambil gambarnya. Saat mundur, sein, atau 360 Viewer
-dibuka, kamera langsung dipakai tampilan 360. Cara menyambungkannya dari sisi launcher ada di [docs/LATAR_LAUNCHER.md](docs/LATAR_LAUNCHER.md).
+dibuka, kamera langsung dipakai tampilan 360. Kalau **Auto 360** di launcher menyala, launcher sendiri yang menampilkan arah mundur
+selama dia di depan; 360 Viewer tetap membuka layarnya kalau gambarnya tidak muncul di sana. Cara menyambungkannya dari sisi launcher ada di [docs/LATAR_LAUNCHER.md](docs/LATAR_LAUNCHER.md).
 
 ### Kamera siaga
 

@@ -75,14 +75,14 @@ class SceneBuilder(rig: CameraRig) {
             if (field != value) {
                 field = value
                 bowl = null
-                faded = null
+                faded.clear()
                 flat.clear()
                 overlays.clear()
             }
         }
 
     private var bowl: Map<CameraId, Mesh>? = null
-    private var faded: Pair<PhotoView, Map<CameraId, Mesh>>? = null
+    private val faded = LinkedHashMap<PhotoView, Map<CameraId, Mesh>>()
     private val flat = HashMap<Any, Pair<FlatView, Mesh>>()
     private val overlays = LinkedHashMap<Any, Mesh>()
 
@@ -117,8 +117,36 @@ class SceneBuilder(rig: CameraRig) {
     /** What is around the car, for [view]. Transparent where nothing is, with the colours multiplied by the opacity. */
     fun around(width: Int, height: Int, view: PhotoView): PaneScene {
         val m = view.transform(rig.car)
-        val meshes = faded?.takeIf { it.first == view }?.second ?: surroundMeshes().mapValues { view.faded(it.value, rig.car) }.also { faded = view to it }
-        return PaneScene(Pane(0, 0, width, height), surround(m, meshes) + shadow(m))
+        return PaneScene(Pane(0, 0, width, height), surround(m, fadedMeshes(view)) + shadow(m))
+    }
+
+    /** Computing them takes a moment, and reverse gear must not wait for that: both directions of a [ParkingView] are kept. */
+    private fun fadedMeshes(view: PhotoView) = faded.getOrPut(view) {
+        while (faded.size > 2) faded.remove(faded.keys.first())
+        surroundMeshes().mapValues { view.faded(it.value, rig.car) }
+    }
+
+    /** The car and what is close around it, for [view]; transparent like [around]. In reverse gear with the way back and the rear camera. */
+    fun parking(width: Int, height: Int, view: ParkingView, car: VehicleState, options: SceneOptions, blinkOn: Boolean = true): List<PaneScene> {
+        val seen = if (car.reversing) view.back else view.ahead
+        val m = seen.transform(rig.car)
+        val eye = Mat4.eye(m) ?: return emptyList()
+        val o = options.copy(
+            model = CarModel.AYLA, paint = view.paint, plate = view.plate, carOpacity = 1f, alternate = false,
+            showTrajectory = options.showTrajectory && car.reversing,
+        )
+        val main = Pane(0, 0, width, height)
+        val direction = if (car.reversing) MainView.REAR else MainView.THREE_D
+        val draws = scenery(m, floatArrayOf(eye.x.toFloat(), eye.y.toFloat(), eye.z.toFloat(), 1f), direction, car, o, blinkOn, BlindSpotAlert.NONE, fadedMeshes(seen))
+        val labels = if (!o.showTrajectory) emptyList() else {
+            val angle = quantize(wheelAngle(car, o))
+            val mesh = cached(listOf("distances", angle, seen, main)) {
+                Guides.distances(rig.car, angle, true, LETTER * 0.8 / main.aspect, LETTER * 0.8, 1.0) { p -> Mat4.project(m, p).takeIf { abs(it.x) < 1 && abs(it.y) < 1 }?.copy(z = 0.0) }
+            }
+            listOf(Draw(mesh, Mat4.IDENTITY, Blend.ALPHA))
+        }
+        val inset = view.inset?.takeIf { car.reversing }?.let { PaneScene(it, flatDraws(it, specFor(MainView.REAR, false), MainView.REAR, car, o)) }
+        return listOfNotNull(PaneScene(main, draws + labels), inset)
     }
 
     /**
@@ -208,11 +236,14 @@ class SceneBuilder(rig: CameraRig) {
     }
 
     /** From the ground up: shade, light of the lamps, guide lines, car, and the halos of the lamps. */
-    private fun scenery(m: FloatArray, eye: FloatArray, view: MainView, car: VehicleState, o: SceneOptions, blinkOn: Boolean, alert: BlindSpotAlert): List<Draw> {
+    private fun scenery(
+        m: FloatArray, eye: FloatArray, view: MainView, car: VehicleState, o: SceneOptions, blinkOn: Boolean, alert: BlindSpotAlert,
+        meshes: Map<CameraId, Mesh> = surroundMeshes(),
+    ): List<Draw> {
         val look = appearance(car, o, blinkOn)
         val lit = look.leftIndicator || look.rightIndicator || look.reversing
         return buildList {
-            addAll(surround(m))
+            addAll(surround(m, meshes))
             add(shadow(m))
             if (lit) add(Draw(cached(listOf("shine", look.leftIndicator, look.rightIndicator, look.reversing)) { LampGlow.road(rig.car, look) }, m, Blend.ADD))
             val side = car.signalledSide
@@ -410,11 +441,7 @@ void main() {
 }
 """
 
-    /**
-     * Car paint, glass and chrome: a base colour under a clear coat that mirrors an imagined parking lot, dark below,
-     * bright at the horizon, with two long rows of lights overhead.
-     */
-    const val LIT_FRAGMENT = """
+    private const val LIT_BODY = """
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -428,13 +455,13 @@ const vec3 SUN = vec3(0.32, 0.36, 0.876);
 
 vec3 surroundings(vec3 r) {
     float up = r.z;
-    vec3 sky = mix(vec3(0.93, 0.95, 0.98), vec3(0.36, 0.47, 0.62), smoothstep(0.0, 0.75, up));
-    vec3 road = mix(vec3(0.20, 0.195, 0.19), vec3(0.09), smoothstep(0.0, -0.7, up));
+    vec3 sky = mix(HORIZON, ZENITH, smoothstep(0.0, 0.75, up));
+    vec3 road = mix(ROAD, UNDER, smoothstep(0.0, -0.7, up));
     vec3 c = mix(road, sky, smoothstep(-0.05, 0.06, up));
     vec2 p = r.xy / max(up, 0.05);
     float rows = smoothstep(0.15, 0.55, abs(p.x)) * (1.0 - smoothstep(0.65, 1.20, abs(p.x)));
     rows *= 1.0 - smoothstep(1.2, 3.2, abs(p.y));
-    return c + vec3(2.1, 2.06, 2.0) * rows * smoothstep(0.1, 0.35, up);
+    return c + LIGHTS * rows * smoothstep(0.1, 0.35, up);
 }
 
 void main() {
@@ -457,6 +484,27 @@ void main() {
     gl_FragColor = vec4(mix(c, vColor.rgb, vSurface.y), vColor.a);
 }
 """
+
+    /**
+     * Car paint, glass and chrome: a base colour under a clear coat that mirrors an imagined parking lot, dark below,
+     * bright at the horizon, with two long rows of lights overhead.
+     */
+    const val LIT_FRAGMENT = """
+#define HORIZON vec3(0.93, 0.95, 0.98)
+#define ZENITH vec3(0.36, 0.47, 0.62)
+#define ROAD vec3(0.20, 0.195, 0.19)
+#define UNDER vec3(0.09)
+#define LIGHTS vec3(2.1, 2.06, 2.0)
+""" + LIT_BODY
+
+    /** The same in a dark studio, for a [ParkingView]: daylight on the car would not fit the black around it. */
+    const val LIT_FRAGMENT_STUDIO = """
+#define HORIZON vec3(0.30, 0.31, 0.33)
+#define ZENITH vec3(0.10, 0.105, 0.115)
+#define ROAD vec3(0.13)
+#define UNDER vec3(0.05)
+#define LIGHTS vec3(0.95, 0.95, 1.0)
+""" + LIT_BODY
 
     /** For camera frames arriving through a SurfaceTexture. */
     val TEXTURED_FRAGMENT_EXTERNAL =

@@ -47,9 +47,9 @@ object CarMesh {
 
     private data class Body(val car: CarDimensions, val paint: Rgba, val opacity: Float)
 
-    /** The detailed body is the same for every state of the car, so the last one is kept. */
+    /** The detailed body is the same for every state of the car, so it is kept: one for this app, one in the colour of the launcher's car. */
     @Volatile
-    private var body: Pair<Body, List<Mesh>>? = null
+    private var bodies: List<Pair<Body, List<Mesh>>> = emptyList()
     private var wanted: Body? = null
     private var worker: Thread? = null
 
@@ -60,13 +60,13 @@ object CarMesh {
     @Synchronized
     fun prepare(car: CarDimensions, model: CarModel, paint: Rgba, opacity: Float): Thread? {
         val key = Body(car, paint, opacity)
-        if (model != CarModel.AYLA || body?.first == key) return null
+        if (model != CarModel.AYLA || bodyFor(key) != null) return null
         wanted = key
         worker?.let { return it }
         return thread(name = "car body", priority = Thread.NORM_PRIORITY - 1) {
             while (true) {
                 val next = synchronized(this) { wanted.also { wanted = null; if (it == null) worker = null } } ?: break
-                if (body?.first != next) body = next to AylaMesh(next.car, next.paint, next.opacity).body()
+                if (bodyFor(next) == null) bodies = (listOf(next to AylaMesh(next.car, next.paint, next.opacity).body()) + bodies).take(2)
             }
         }.also { worker = it }
     }
@@ -93,8 +93,10 @@ object CarMesh {
         }
     }
 
+    private fun bodyFor(key: Body) = bodies.firstOrNull { it.first == key }?.second
+
     private fun finished(car: CarDimensions, look: CarAppearance): List<Mesh>? {
-        body?.let { (key, mesh) -> if (key == Body(car, look.paint, look.opacity)) return mesh }
+        bodyFor(Body(car, look.paint, look.opacity))?.let { return it }
         prepare(car, look.model, look.paint, look.opacity)
         return null
     }

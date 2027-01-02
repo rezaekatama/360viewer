@@ -13,9 +13,14 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Surface
 import com.viewer360.core.CameraRig
+import com.viewer360.core.CarMesh
+import com.viewer360.core.CarModel
 import com.viewer360.core.GridLayout
+import com.viewer360.core.ParkingView
 import com.viewer360.core.PhotoView
 import com.viewer360.core.SceneBuilder
+import com.viewer360.core.SceneOptions
+import com.viewer360.core.VehicleState
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -28,7 +33,8 @@ import java.util.concurrent.TimeUnit
 class Backdrop(private val app: App, private val onState: (State) -> Unit) : CameraHub.Guest {
     enum class State { STARTING, LIVE, PAUSED, NO_CAMERA }
 
-    class Request(val surface: Surface, val width: Int, val height: Int, val view: PhotoView, val fps: Int)
+    /** With [parking] this app draws the car, too; otherwise there is only what surrounds the launcher's photo of it, for [view]. */
+    class Request(val surface: Surface, val width: Int, val height: Int, val view: PhotoView, val fps: Int, val parking: ParkingView? = null)
 
     private val main = Handler(Looper.getMainLooper())
     private val thread = HandlerThread("backdrop").also { it.start() }
@@ -42,15 +48,32 @@ class Backdrop(private val app: App, private val onState: (State) -> Unit) : Cam
     /** Given up until asked again, so as not to fight with another app for the camera. */
     private var failed = false
     private var state: State? = null
+    val live get() = request != null && state == State.LIVE
+
+    /** For a [ParkingView], read on the thread of [gl]. */
+    @Volatile
+    private var vehicle = VehicleState()
+
+    @Volatile
+    private var options = SceneOptions()
 
     fun show(r: Request) {
         request = r
         failed = false
         val rig = app.prefs.calibration.rig
         val grid = app.prefs.grid
+        vehicle = app.signals.state
+        options = app.prefs.sceneOptions(false)
+        r.parking?.let { CarMesh.prepare(rig.car, CarModel.AYLA, it.paint, 1f) }
         gl.post { canvas.prepare(r, rig, grid) }
         state = null
         if (feed == null) begin() else tell(if (canvas.live) State.LIVE else State.STARTING)
+    }
+
+    /** Lamps, steering and reverse gear show on the car in a [ParkingView]. */
+    fun onVehicle(s: VehicleState) {
+        vehicle = s
+        if (request?.parking != null) canvas.requestFrame()
     }
 
     /** Afterwards the surface is not touched any more. */
@@ -164,7 +187,9 @@ class Backdrop(private val app: App, private val onState: (State) -> Unit) : Cam
             b.rig = rig
             grid = g
             // The first time this takes a while, and the camera needs one to open, too.
-            b.around(r.width, r.height, r.view)
+            val p = r.parking
+            if (p == null) b.around(r.width, r.height, r.view)
+            else for (back in listOf(false, true)) b.parking(r.width, r.height, p, VehicleState(reversing = back), options)
             if (r.surface !== request?.surface) {
                 closeWindow()
                 if (!createContext()) return r.surface.release()
@@ -250,9 +275,16 @@ class Backdrop(private val app: App, private val onState: (State) -> Unit) : Cam
             // An old picture is never shown as the present surroundings.
             if (!f.update()) return
             f.texture.getTransformMatrix(painter.texMatrix)
-            GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+            val b = builder ?: return
+            val p = r.parking
+            val scenes = if (p == null) listOf(b.around(r.width, r.height, r.view))
+            else b.parking(r.width, r.height, p, vehicle, options, blinkOn = now / BLINK_MS % 2 == 0L)
+            painter.studio = p != null
             GLES20.glClearColor(0f, 0f, 0f, 0f)
-            painter.draw((builder ?: return).around(r.width, r.height, r.view), grid, live = true)
+            GLES20.glDepthMask(true)
+            GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
+            for (s in scenes) painter.draw(s, grid, live = true)
+            GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
             painter.endFrame()
             if (!EGL14.eglSwapBuffers(display, window)) {
                 Log.i(TAG, "The backdrop's window is gone: ${EGL14.eglGetError()}")
@@ -269,20 +301,28 @@ class Backdrop(private val app: App, private val onState: (State) -> Unit) : Cam
             }
         }
 
+        /** Smooth edges and depth are for the car in a [ParkingView]. */
+        private fun chooseConfig(): EGLConfig? {
+            for ((samples, depth) in listOf(4 to 24, 4 to 16, 2 to 16, 0 to 24, 0 to 16)) {
+                val configs = arrayOfNulls<EGLConfig>(1)
+                val count = IntArray(1)
+                val wish = intArrayOf(
+                    EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
+                    EGL14.EGL_DEPTH_SIZE, depth, EGL14.EGL_SAMPLE_BUFFERS, if (samples > 0) 1 else 0, EGL14.EGL_SAMPLES, samples,
+                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE,
+                )
+                if (EGL14.eglChooseConfig(display, wish, 0, configs, 0, 1, count, 0) && count[0] > 0) return configs[0]
+            }
+            return null
+        }
+
         private fun createContext(): Boolean {
             if (context != EGL14.EGL_NO_CONTEXT) return true
             display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
             val version = IntArray(2)
             if (!EGL14.eglInitialize(display, version, 0, version, 1)) return false
-            val configs = arrayOfNulls<EGLConfig>(1)
-            val count = IntArray(1)
-            val wish = intArrayOf(
-                EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8,
-                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT or EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE,
-            )
-            if (!EGL14.eglChooseConfig(display, wish, 0, configs, 0, 1, count, 0) || count[0] == 0) return false
-            config = configs[0]
+            config = chooseConfig() ?: return false
             val c = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE), 0)
             if (c == null || c == EGL14.EGL_NO_CONTEXT) return false
             nowhere = EGL14.eglCreatePbufferSurface(display, config, intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
@@ -296,6 +336,7 @@ class Backdrop(private val app: App, private val onState: (State) -> Unit) : Cam
     private companion object {
         const val RETRY_MS = 300L
         const val REPEAT_MS = 500L
+        const val BLINK_MS = 400L
 
         /**
          * Stays when the launcher leaves the screen, as it takes a while to make. Only one backdrop at a time uses it:

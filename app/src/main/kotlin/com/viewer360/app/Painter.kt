@@ -19,7 +19,10 @@ class Painter {
     private lateinit var textured: Program
     private lateinit var colored: Program
     private lateinit var lit: Program
-    private var eye = 0
+    private var inStudio: Program? = null
+
+    /** Whether the car stands in a dark studio instead of daylight. */
+    var studio = false
     private var quadrant = 0
     private var texMatrixLocation = 0
     private val meshes = HashMap<Mesh, GpuMesh>()
@@ -29,11 +32,13 @@ class Painter {
         meshes.clear()
         textured = Program(Shaders.TEXTURED_VERTEX, Shaders.TEXTURED_FRAGMENT_EXTERNAL, listOf("aPosition" to 3, "aUv" to 2, "aWeight" to 1))
         colored = Program(Shaders.COLORED_VERTEX, Shaders.COLORED_FRAGMENT, listOf("aPosition" to 3, "aColor" to 4))
-        lit = Program(Shaders.LIT_VERTEX, Shaders.LIT_FRAGMENT, listOf("aPosition" to 3, "aNormal" to 3, "aColor" to 4, "aSurface" to 3))
-        eye = GLES20.glGetUniformLocation(lit.id, "uEye")
+        lit = lit(Shaders.LIT_FRAGMENT)
+        inStudio = null
         quadrant = GLES20.glGetUniformLocation(textured.id, "uQuadrant")
         texMatrixLocation = GLES20.glGetUniformLocation(textured.id, "uTexMatrix")
     }
+
+    private fun lit(fragment: String) = Program(Shaders.LIT_VERTEX, fragment, listOf("aPosition" to 3, "aNormal" to 3, "aColor" to 4, "aSurface" to 3))
 
     /** Without a [live] picture only what does not need one. */
     fun draw(scene: PaneScene, grid: GridLayout, live: Boolean) {
@@ -49,11 +54,11 @@ class Painter {
         val program = when (d.mesh.format) {
             VertexFormat.TEXTURED -> textured
             VertexFormat.COLORED -> colored
-            VertexFormat.LIT -> lit
+            VertexFormat.LIT -> if (studio) inStudio ?: lit(Shaders.LIT_FRAGMENT_STUDIO).also { inStudio = it } else lit
         }
         GLES20.glUseProgram(program.id)
         GLES20.glUniformMatrix4fv(program.transform, 1, false, d.transform, 0)
-        d.eye?.let { GLES20.glUniform4fv(eye, 1, it, 0) }
+        d.eye?.let { GLES20.glUniform4fv(program.eye, 1, it, 0) }
         part?.let {
             GLES20.glUniform4fv(quadrant, 1, it, 0)
             GLES20.glUniformMatrix4fv(texMatrixLocation, 1, false, texMatrix, 0)
@@ -115,6 +120,9 @@ class Painter {
         val layout: List<Triple<Int, Int, Int>>
         val transform: Int
 
+        /** Of the lit ones only. */
+        val eye: Int
+
         init {
             for ((type, source) in listOf(GLES20.GL_VERTEX_SHADER to vertex, GLES20.GL_FRAGMENT_SHADER to fragment)) {
                 val shader = GLES20.glCreateShader(type)
@@ -134,6 +142,7 @@ class Painter {
                 Triple(GLES20.glGetAttribLocation(id, name), size, offset).also { offset += size * 4 }
             }
             transform = GLES20.glGetUniformLocation(id, "uTransform")
+            eye = GLES20.glGetUniformLocation(id, "uEye")
         }
     }
 }

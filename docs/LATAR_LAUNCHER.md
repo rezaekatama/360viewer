@@ -36,6 +36,7 @@ Semua lewat `Messenger`. Ke 360 Viewer:
 |---|---|---|
 | 1 | Mulai, atau ganti ukuran/sudut | `replyTo` = Messenger launcher, `data` seperti di bawah |
 | 2 | Berhenti | – |
+| 4 | Pantau gigi mundur (versi pesan 2) | `arg1` 1 = mulai, 0 = berhenti; `arg2` 1 = launcher sendiri yang menampilkan arah mundur; `replyTo` |
 
 | Kunci di `data` | Jenis | |
 |---|---|---|
@@ -47,7 +48,7 @@ Semua lewat `Messenger`. Ke 360 Viewer:
 | `fade` | float[4] | boleh kosong. Meter dari bodi: mulai memudar dan hilang di belakang mobil, lalu di sisi penonton. Bawaan 3, 8, 1, 2.4 |
 | `fps` | int | 1–30, bawaan 15 |
 
-Balasannya `what` = 3, `arg2` = versi pesan (1), `arg1`:
+Balasannya `what` = 3, `arg2` = versi pesan (2 sejak 0.12.0), `arg1`:
 
 | `arg1` | Arti | Yang sebaiknya dilakukan launcher |
 |---|---|---|
@@ -59,6 +60,35 @@ Balasannya `what` = 3, `arg2` = versi pesan (1), `arg1`:
 | 6 | Isi pesan salah | – |
 
 Kirim 1 di `onResume`, setiap ukuran berubah, dan setiap mobil diganti. Kirim 2 di `onPause`, **sebelum** surface dilepas.
+
+## Tampilan parkir
+
+Sejak versi pesan 2, 360 Viewer juga bisa menggambar **mobilnya** (model 3D Ayla 1.2 R 2017) di tengah gambar kamera, dari dua sudut
+sekaligus: satu untuk maju, satu untuk mundur. Saat gigi mundur masuk, sudutnya langsung berganti di sini, tanpa menunggu launcher.
+Kirim pesan 1 dengan tambahan:
+
+| Kunci di `data` | Jenis | |
+|---|---|---|
+| `camera`, `fade` | | sudut untuk maju; `middle` 0 dan tanpa `wheelbase`. Kedalamannya (baris ke-3) dipakai, jadi jarak dekat dan jauhnya harus pas |
+| `reverse` | Bundle | `camera` dan `fade` untuk mundur. Kunci ini yang menyalakan tampilan parkir |
+| `paint` | float[3] | warna cat |
+| `plate` | String | nomor pelat, papan putih |
+| `inset` | int[4] | boleh kosong. Kiri, atas, lebar, tinggi kotak untuk gambar kamera belakang; terisi hanya saat mundur |
+
+Saat mundur ada garis lintasan dan jaraknya, mengikuti setelan *Garis jalur*. Sensor parkir, sein, pintu, dan lampu mundur ikut tampil.
+Di luar jangkauannya gambar ini transparan; latar studionya digambar launcher.
+
+### Siapa yang menampilkan arah mundur
+
+Setelah pesan 4, 360 Viewer membalas `what` = 5 sekarang dan pada setiap perubahan: `arg1` bit 1 = gigi mundur, bit 2 = mode Demo;
+`arg2` = versi pesan. Tidak ada balasan berarti versinya lebih lama. Kalau belum diizinkan, balasannya `what` = 3, `arg1` = 5.
+
+Selama `arg2` pesan 4 bernilai 1, 360 Viewer **tidak** membuka layarnya sendiri saat mundur. Layarnya tetap terbuka kalau gambar di
+launcher belum tampil 1,2 detik sesudah gigi mundur masuk, kameranya gagal, atau launcher menarik pesannya di tengah mundur. Jadi
+launcher hanya boleh mengirim 1 selama tampilannya benar-benar terlihat: di depan, tanpa dialog di atasnya, dan gambarnya terus datang.
+
+Sinyalnya berasal dari *Pantau sinyal kendaraan di latar belakang*; kalau itu mati, launcher tidak pernah tahu gigi mundur masuk.
+*Setelan → Diagnostik → mundur* menirukannya.
 
 ## Matriks kamera
 
