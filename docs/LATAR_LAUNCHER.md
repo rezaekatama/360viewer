@@ -73,7 +73,7 @@ Kirim pesan 1 dengan tambahan:
 | `reverse` | Bundle | `camera` dan `fade` untuk mundur. Kunci ini yang menyalakan tampilan parkir |
 | `paint` | float[3] | warna cat |
 | `plate` | String | nomor pelat, papan putih |
-| `inset` | int[4] | boleh kosong. Kiri, atas, lebar, tinggi kotak untuk gambar kamera belakang; terisi hanya saat mundur |
+| `inset` | int[4] | boleh kosong. Kiri, atas, lebar, tinggi kotak untuk gambar kamera belakang dengan garis yang lurus; terisi hanya saat mundur |
 
 Saat mundur ada garis lintasan dan jaraknya, mengikuti setelan *Garis jalur*. Sensor parkir, sein, pintu, dan lampu mundur ikut tampil.
 Di luar jangkauannya gambar ini transparan; latar studionya digambar launcher.

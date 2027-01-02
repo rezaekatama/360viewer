@@ -11,4 +11,9 @@ data class ParkingView(
     val plate: NumberPlate = NumberPlate(),
     /** Where the picture of the rear camera goes in reverse gear, null for nowhere. */
     val inset: Pane? = null,
-)
+) {
+    internal companion object {
+        /** Without bent lines, for the [inset]: less to the sides, but those are in the picture beside it anyway. */
+        val REAR_CAMERA = ViewSpec(CameraId.REAR, Lens.PINHOLE, 110.0, pitchDeg = 38.0)
+    }
+}

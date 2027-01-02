@@ -51,4 +51,14 @@ class ParkingViewTest {
         for (p in listOf(view.paint, blue)) CarMesh.prepare(car, CarModel.AYLA, p, 1f)?.join()
         for (p in listOf(view.paint, blue)) assertEquals(null, CarMesh.prepare(car, CarModel.AYLA, p, 1f))
     }
+
+    @Test
+    fun `the rear camera shows straight lines`() {
+        val f = FlatView(ParkingView.REAR_CAMERA, rig, inset.aspect, mirrored = true)
+        for ((metres, high) in listOf(0.5 to -1.0..-0.3, 3.0 to 0.0..0.8)) {
+            val line = listOf(-0.8, -0.3, 0.4, 0.8).map { f.project(V3(it, -car.halfLength - metres, 0.0))!! }
+            assertTrue("$metres m: $line", line.all { it.y in high && kotlin.math.abs(it.y - line[0].y) < 0.001 && kotlin.math.abs(it.x) < 1 })
+            assertTrue("like a mirror", line.first().x < line.last().x)
+        }
+    }
 }

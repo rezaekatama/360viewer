@@ -145,7 +145,7 @@ class SceneBuilder(rig: CameraRig) {
             }
             listOf(Draw(mesh, Mat4.IDENTITY, Blend.ALPHA))
         }
-        val inset = view.inset?.takeIf { car.reversing }?.let { PaneScene(it, flatDraws(it, specFor(MainView.REAR, false), MainView.REAR, car, o)) }
+        val inset = view.inset?.takeIf { car.reversing }?.let { PaneScene(it, flatDraws(it, ParkingView.REAR_CAMERA, MainView.REAR, car, o, INSET_LETTER)) }
         return listOfNotNull(PaneScene(main, draws + labels), inset)
     }
 
@@ -334,7 +334,7 @@ class SceneBuilder(rig: CameraRig) {
         return scenery(m, floatArrayOf(eye.x.toFloat(), eye.y.toFloat(), eye.z.toFloat(), 1f), MainView.THREE_D, car, o, blinkOn, alert)
     }
 
-    private fun flatDraws(pane: Pane, spec: ViewSpec, view: MainView, car: VehicleState, o: SceneOptions): List<Draw> {
+    private fun flatDraws(pane: Pane, spec: ViewSpec, view: MainView, car: VehicleState, o: SceneOptions, letter: Double = LETTER): List<Draw> {
         val mirrored = spec.camera == CameraId.REAR && o.mirrorRear
         val (fv, mesh) = flatView(spec, pane, mirrored)
         val draws = ArrayList<Draw>()
@@ -350,7 +350,7 @@ class SceneBuilder(rig: CameraRig) {
                 val angle = quantize(wheelAngle(car, o))
                 val backwards = view == MainView.REAR || car.reversing
                 val labels = cached(listOf("distances", angle, backwards, spec, pane, mirrored)) {
-                    Guides.distances(rig.car, angle, backwards, LETTER / pane.aspect, LETTER, 1.0) { p -> fv.project(p)?.takeIf { abs(it.x) < 1 && abs(it.y) < 1 } }
+                    Guides.distances(rig.car, angle, backwards, letter / pane.aspect, letter, 1.0) { p -> fv.project(p)?.takeIf { abs(it.x) < 1 && abs(it.y) < 1 } }
                 }
                 draws += Draw(labels, Mat4.IDENTITY, Blend.ALPHA)
             }
@@ -369,6 +369,9 @@ class SceneBuilder(rig: CameraRig) {
     private companion object {
         /** Height of writing on the picture, as a share of half the picture. */
         const val LETTER = 0.065
+
+        /** In the small picture of the rear camera in a [ParkingView]. */
+        const val INSET_LETTER = 0.10
     }
 }
 
